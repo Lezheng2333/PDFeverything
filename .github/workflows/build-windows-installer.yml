@@ -157,12 +157,12 @@ jobs:
 
           # true redaction: the sensitive string must be gone from the output text layer
           python -c "import fitz; d=fitz.open(); p=d.new_page(); p.insert_text((72,300),'SECRET-TOKEN-12345'); d.save('ci_secret.pdf')"
-          '{"1": [[0.0, 0.45, 1.0, 0.55]]}' | Out-File -FilePath regions.json -Encoding ascii
+          '{"1": [[0.0, 0.30, 1.0, 0.42]]}' | Out-File -FilePath regions.json -Encoding ascii
           Invoke-Pdfe $exe @("redact", "-i", "ci_secret.pdf", "-o", "ci_redacted.pdf", "--regions", "regions.json") "pdf redact"
           python -c "import fitz; d=fitz.open('ci_redacted.pdf'); t=''.join(p.get_text() for p in d); assert 'SECRET-TOKEN-12345' not in t, t; d.close(); print('redaction really removed the text')"
 
           # PAdES: self-signed cert -> sign -> verify (parse redirected JSON)
-          Invoke-Pdfe $exe @("self-signed-cert", "-o", "ci_cert.pfx", "--password", "ci-pass-201", "--cn", "CI Test") "self-signed cert"
+          Invoke-Pdfe $exe @("self-signed-cert", "-o", "ci_cert.pfx", "--password", "ci-pass-201", "--cn", "CITest") "self-signed cert"
           Invoke-Pdfe $exe @("sign-cert", "-i", "ci_fixture.pdf", "-o", "ci_signed.pdf", "--pfx", "ci_cert.pfx", "--password", "ci-pass-201") "pdf sign"
           python -c "raw=open('ci_signed.pdf','rb').read(); assert b'/ETSI.CAdES.detached' in raw, 'not PAdES'; print('PAdES subfilter ok')"
           Invoke-PdfeCapture $exe @("verify-signature", "-i", "ci_signed.pdf", "--ca", "ci_cert.pem", "--json") "pdf verify" "verify.json" "verify.err"
