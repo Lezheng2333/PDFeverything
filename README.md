@@ -30,8 +30,8 @@ Drag everything in — any combination of PDFs, Word documents, PowerPoint decks
 
 | Platform | Download |
 |---|---|
-| 🍎 macOS (Apple Silicon, 13+) | [`PDFeverything_macOS_v2.0.3.zip`](https://github.com/Lezheng2333/PDFeverything/releases/download/v2.0.3/PDFeverything_macOS_v2.0.3.zip) |
-| 🪟 Windows 10/11 (64-bit) | [`PDFeverything_Setup_v2.0.3.exe`](https://github.com/Lezheng2333/PDFeverything/releases/download/v2.0.3/PDFeverything_Setup_v2.0.3.exe) |
+| 🍎 macOS (Apple Silicon, 13+) | [`PDFeverything_macOS_v2.1.0.zip`](https://github.com/Lezheng2333/PDFeverything/releases/download/v2.1.0/PDFeverything_macOS_v2.1.0.zip) |
+| 🪟 Windows 10/11 (64-bit) | [`PDFeverything_Setup_v2.1.0.exe`](https://github.com/Lezheng2333/PDFeverything/releases/download/v2.1.0/PDFeverything_Setup_v2.1.0.exe) |
 
 > 🔗 [**Latest Release →**](https://github.com/Lezheng2333/PDFeverything/releases/latest)
 >
@@ -40,7 +40,7 @@ Drag everything in — any combination of PDFs, Word documents, PowerPoint decks
 > 🪟 The Windows download is an **installer** — bilingual wizard, licence page, Start Menu
 > entry, optional desktop shortcut and a standard uninstaller. No Python required.
 >
-> 🔐 Checksums for both assets: [`SHA256SUMS.txt`](https://github.com/Lezheng2333/PDFeverything/releases/download/v2.0.3/SHA256SUMS.txt)
+> 🔐 Checksums for both assets: [`SHA256SUMS.txt`](https://github.com/Lezheng2333/PDFeverything/releases/download/v2.1.0/SHA256SUMS.txt)
 
 ## 🆕 v2.1.0 — deep search, true redaction and PAdES signing (CLI & MCP)
 
@@ -57,7 +57,10 @@ The desktop GUI keeps its existing feature set; GUI entry points are planned for
 - **Booklet / 2-up / 4-up imposition** — `nup --layout 2x1|2x2|booklet`, padded to a multiple of four, `[n,1],[2,n-1]…` ordering for duplex short-edge printing.
 - **Page rendering for vision models** — `pdf_render_pages` returns PNG paths and/or budget-capped base64 at 150 DPI.
 - **SSRF-safe HTTPS fetching** — `from-url` accepts HTTPS on port 443 only, validates every resolved IP, pins the connection to it, re-validates each redirect hop, caps size/time and never writes to disk unless `save_to` is given.
-- **Tests** — 5 new suites bring the release gate to **12 suites / 897 checks** (was 566). The macOS build stayed on the **13.0 baseline** (audited, 136 Mach-O files) and the zip shrank into the **73 MB** class.
+- **Tests** — 5 new suites bring the release gate to **12 suites / 897 checks** (was 566). The macOS build stayed on the **13.0 baseline** (audited, 136 Mach-O files) and the zip is **72.7 MB** (budget ≤92 MB).
+
+**Release:** [PDFeverything v2.1.0](https://github.com/Lezheng2333/PDFeverything/releases/tag/v2.1.0) (2026-12-09) ·
+[checksums](https://github.com/Lezheng2333/PDFeverything/releases/download/v2.1.0/SHA256SUMS.txt)
 
 ## 🆕 v2.0.3 — Office automation no longer hangs on the macOS consent dialog
 
@@ -619,11 +622,11 @@ MIT — do whatever you want with it. [LICENSE](resources/LICENSE.txt)
 
 | 平台 | 下载 |
 |---|---|
-| 🍎 macOS (Apple Silicon, 13+) | [`PDFeverything_macOS_v2.0.3.zip`](https://github.com/Lezheng2333/PDFeverything/releases/download/v2.0.3/PDFeverything_macOS_v2.0.3.zip) |
-| 🪟 Windows 10/11 (64-bit) | [`PDFeverything_Setup_v2.0.3.exe`](https://github.com/Lezheng2333/PDFeverything/releases/download/v2.0.3/PDFeverything_Setup_v2.0.3.exe) |
+| 🍎 macOS (Apple Silicon, 13+) | [`PDFeverything_macOS_v2.1.0.zip`](https://github.com/Lezheng2333/PDFeverything/releases/download/v2.1.0/PDFeverything_macOS_v2.1.0.zip) |
+| 🪟 Windows 10/11 (64-bit) | [`PDFeverything_Setup_v2.1.0.exe`](https://github.com/Lezheng2333/PDFeverything/releases/download/v2.1.0/PDFeverything_Setup_v2.1.0.exe) |
 
-> 🔐 校验和：[`SHA256SUMS.txt`](https://github.com/Lezheng2333/PDFeverything/releases/download/v2.0.3/SHA256SUMS.txt) ·
-> 📝 [发布说明](https://github.com/Lezheng2333/PDFeverything/releases/tag/v2.0.3) ·
+> 🔐 校验和：[`SHA256SUMS.txt`](https://github.com/Lezheng2333/PDFeverything/releases/download/v2.1.0/SHA256SUMS.txt) ·
+> 📝 [发布说明](https://github.com/Lezheng2333/PDFeverything/releases/tag/v2.1.0) ·
 > 🧪 [2.0.3 验收记录](docs/RELEASE_QA_2.0.3.md)
 
 ### 🆕 v2.1.0 — 深度检索、真涂黑与 PAdES 签名（CLI / MCP）
@@ -642,6 +645,9 @@ MIT — do whatever you want with it. [LICENSE](resources/LICENSE.txt)
 - **分页渲染**：`pdf_render_pages` 以 150 DPI 输出 PNG 路径和/或受预算限制的 base64，供视觉模型使用。
 - **安全 URL 读取**：`from-url` 仅接受 HTTPS:443，校验全部解析 IP 并把连接固定到该 IP，逐跳重验重定向，限制大小/超时，默认不落盘（`save_to` 才写）。
 - **测试**：新增 5 套，门禁共 **12 套 / 897 项**（原 566 项）；macOS 构建维持 **13.0 基线**（136 个 Mach-O 审计通过），zip **72.7 MB**。
+
+**发布**：[PDFeverything v2.1.0](https://github.com/Lezheng2333/PDFeverything/releases/tag/v2.1.0)（2026-12-09）·
+[SHA256SUMS.txt](https://github.com/Lezheng2333/PDFeverything/releases/download/v2.1.0/SHA256SUMS.txt)
 
 ### 🆕 v2.0.3 — Office 自动化不再卡在 macOS 授权弹窗
 

@@ -114,8 +114,7 @@ $ grep -nE 'pyhanko|pdf-mcp|pdfautonup|pdf-compare|numpy|onnx|fastembed' require
 ## 3. §10 验收清单逐项结果
 
 > 说明：第 1–3、5–14、16–18 项为本次实际执行；第 4 项按任务书 §10 注记 N/A（降级路径已验）；
-> 第 15 项任务书原预案为 N/A，但**本机网络可用**，故实跑公网正例并记录为通过；第 19/20 项
-> 为打包产物，待 lead 补（`<!-- LEAD-FILL -->`）。
+> 第 15 项任务书原预案为 N/A，但**本机网络可用**，故实跑公网正例并记录为通过；第 19（macOS 打包）与第 20（Windows CI）项均已完成，见 §8。
 
 | # | 验收项 | 命令 / 方法 | 实际输出摘要 | 结果 | 证据 |
 |---|---|---|---|---|---|
@@ -138,7 +137,7 @@ $ grep -nE 'pyhanko|pdf-mcp|pdfautonup|pdf-compare|numpy|onnx|fastembed' require
 | 17 | MCP 注册 | `python -c "from mcp.server import TOOLS; print(len(TOOLS))"`；真实 stdio JSON-RPC：`initialize` / `tools/list` / `tools/call`（`pdf_search_hybrid`、`pdf_render_pages`）/ 未知工具 / `shutdown` | `TOOLS=40`、名称唯一、每个工具都有 `description` + `object` `inputSchema`；11 个新工具全部在列；`initialize.serverInfo={"name":"pdfeverything","version":"2.1.0"}`；search 调用返回 `count=2, pages=[1,3]`；render 调用返回 PNG base64；未知工具 → `isError=true` + `{"success":false,"error":"Unknown tool: no_such_tool"}`；**stdout 6 行全是合法 JSON-RPC，0 污染** | ✅ 通过 | 脚本 `/tmp/pdfe_acceptance/agent-f/qa_mcp.py`；`mcp/server.py` |
 | 18 | 兼容性 | 12 套测试（既有 8 + 新 4）；另手工验旧工具行为 | **12 套 / 897 项全绿**（见 §4）；`nup` 不传 `--layout` 仍走旧 `PdfOperator.nup`（`--per-sheet 4` → 3 张）、`to-images` 不传 `--pages` 行为不变、`search` 不传 `--mode` 仍返回旧结构、`outline` 是否页 `1-based` 正常 | ✅ 通过 | §4 测试表；`test_core.py` 148 项含旧行为断言 |
 | 19 | 打包（macOS） | `python build_macos.py`（预检 → PyInstaller → ad-hoc 签名 → 全包 Mach-O 审计 → zip） | ✅ **通过**：预检通过（Python 部署目标 10.15、Qt/PyMuPDF/cryptography/PIL 均 ≤13.0）；**136 个 Mach-O 全包审计 `RESULT: OK`**，`Effective: macOS 13.0+ (Contents/Frameworks/PyQt6/QtWidgets.abi3.so)`，`LSMinimumSystemVersion=13.0`；zip **72,693,742 B（72.7 MB ≤ 92 MB）**，SHA-256 `4e7c19c0…dad8cfea`；冻结包 81 项 v2.1.0 冒烟全绿（含涂黑/PAdES 签验篡改/对比/表单/书册/深度检索/MCP 40 工具/stdout 洁净） | ✅ 通过 | §8.1；`/tmp/PDFeverything_macOS_v2.1.0.zip` |
-| 20 | Windows | CI `build-windows-installer.yml` + 冻结冒烟（redact / verify / compare / search） | **待 lead 补**（`<!-- LEAD-FILL: Windows CI run -->`）：CI run id、构建是否绿、安装包大小（预算 ≤100 MB）、冻结包冒烟结果 | ⏳ 待 lead | 占位见 §8 |
+| 20 | Windows | CI `build-windows-installer.yml`（tag 推送 run 48265988344 + 发布上传 run 48270493860）+ 冻结冒烟 | ✅ **通过**：两次 CI 全绿；Windows 上源码测试 test_core 148、test_deep_read 55、test_secure_edit 63、test_forms_compare 141、test_urlfetch 25 全过；MCP `TOOLS=40`；安装包 **84,410,997 B（80.5 MB ≤100 MB）**，SHA-256 `1c5002dd…fb8817`；冻结 exe 冒烟通过（涂黑真删 / PAdES verify `bottom_line=true` / compare / search / booklet / read-pages / cache-status） | ✅ 通过 | §8.2、§8.3；CI 日志 |
 
 ### §3 注（部分原始输出）
 
@@ -281,10 +280,9 @@ $ import core.security / core.deep_read → 不导入 pyhanko / cryptography / P
 
 ---
 
-## 8. 打包产物（`<!-- LEAD-FILL -->`）
+## 8. 打包产物
 
-> 以下由 lead 在打包/CI 完成后填写；README/CLAUDE 中的 72.7 MB / 136 Mach-O 为过程记录，
-> 最终以本节数字为准。
+> 以下数字全部来自最终产物与 GitHub Release 服务端记录；资产 digest 已与本地 SHA-256 对齐。
 
 ### 8.1 macOS
 
@@ -304,16 +302,23 @@ $ import core.security / core.deep_read → 不导入 pyhanko / cryptography / P
 
 ### 8.2 Windows
 
-<!-- LEAD-FILL: Windows CI -->
+| 项目 | 值 |
+|---|---|
+| CI workflow / run id | tag 推送：[48265988344](https://github.com/Lezheng2333/PDFeverything/actions/runs/48265988344)（v2.1.0 tag, commit fc98b08）；发布上传：[48270493860](https://github.com/Lezheng2333/PDFeverything/actions/runs/48270493860)（main, workflow_dispatch `release_tag=v2.1.0`） |
+| 构建结果 | ✅ 绿（两次）：Windows 源码套件、MCP 40 工具、PyInstaller onefile、Inno Setup 安装包、冻结 exe 冒烟全部通过 |
+| 安装包文件名 | `PDFeverything_Setup_v2.1.0.exe` |
+| 安装包大小（字节） | `84,410,997`（80.5 MB；预算 ≤100 MB ✅）；免安装 exe payload 79.5 MB |
+| SHA-256 | `1c5002dd74acc369ad7dfb36c95869fcaa93297c917d1a9fa7708fb777fb8817`（CI 计算 + Release 服务端 digest 一致） |
+| 冻结包冒烟（redact / verify / compare / search） | `redaction really removed the text`；`PAdES subfilter ok` / `PAdES verified: ENTIRE_FILE ETSI.CAdES.detached`；`compare report bytes: 2370`；`deep search ok` / `booklet nup ok` / `structured read ok` / `cache status ok` |
+
+### 8.3 GitHub Release
 
 | 项目 | 值 |
 |---|---|
-| CI workflow / run id | `<!-- LEAD-FILL: run id + url -->` |
-| 构建结果 | `<!-- LEAD-FILL: green/red -->` |
-| 安装包文件名 | `PDFeverything_Setup_v2.1.0.exe` |
-| 安装包大小（字节） | `<!-- LEAD-FILL: bytes（预算 ≤100 MB） -->` |
-| SHA-256 | `<!-- LEAD-FILL: sha256 -->` |
-| 冻结包冒烟（redact / verify / compare / search） | `<!-- LEAD-FILL: 结果 -->` |
+| Release | https://github.com/Lezheng2333/PDFeverything/releases/tag/v2.1.0 |
+| tag / 提交 | `v2.1.0` → commit `fc98b08`（运行时代码 `bb3b70c` + CI 冒烟夹具修复） |
+| 资产 | `PDFeverything_macOS_v2.1.0.zip`（72,693,742 B，digest `sha256:4e7c19c0…dad8cfea`）、`PDFeverything_Setup_v2.1.0.exe`（84,410,997 B，digest `sha256:1c5002dd…fb8817`）、`SHA256SUMS.txt`（194 B） |
+| 服务端核对 | 三个资产的 size / digest / `uploaded` 状态已通过 `gh release view v2.1.0 --json assets` 逐项核对 |
 
 ---
 

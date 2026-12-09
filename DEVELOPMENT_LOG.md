@@ -952,3 +952,6 @@ Ver 2.1.0 | 2026-12-09 — 深度检索与签名/涂黑（M1：CLI + MCP）
   - BUGFIX: PyMuPDF 1.28 的 fitz shim 把弃用提示写到 stdout，冻结包下 CLI --json 与 MCP JSON-RPC 被污染——requirements 钉 PyMuPDF<1.28，并在 main.py / pdf_tool.py / mcp/server.py / core/__init__.py 于 import fitz 之前设置 PYMUPDF_MESSAGE=fd:2 改道 stderr
   - BUGFIX: CLI 错误输出不带机器可读 code，脚本与验收清单无法按 code 断言——stderr 现在输出「❌ 错误 [code]: message」
   - BUGFIX: tests/qa_adversarial.py 的 MCP 工具数断言仍写 29，更新为 40
+  - 发布：GitHub Release v2.1.0 已公开；macOS zip 72,693,742 B、Windows 安装包 84,410,997 B、SHA256SUMS.txt 194 B，服务端 digest 与本地 SHA-256 逐项一致
+  - CI：tag 推送 run 48265988344 全绿（Windows 源码套件 148/55/63/141/25、MCP 40 工具、冻结包冒烟）；发布上传 run 48270493860 全绿（安装包直接附加到 Release，规避 artifact 主机限速）
+  - 运行时代码目标 commit bb3b70c，tag v2.1.0 指向 fc98b08（含 CI 冒烟夹具修复）；main 后续提交仅补 CI/发布文档
