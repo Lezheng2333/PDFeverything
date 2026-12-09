@@ -44,6 +44,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
+          # v2.1.0: Python 3.11 is the source minimum (pyHanko 0.38 floor).
           python-version: "3.11"
           cache: pip
 
@@ -84,7 +85,16 @@ jobs:
 
       - name: Core test suite
         if: ${{ github.event_name != 'workflow_dispatch' || inputs.run_tests }}
-        run: python tests/test_core.py
+        run: |
+          python tests/test_core.py
+          python tests/test_deep_read.py
+          python tests/test_secure_edit.py
+          python tests/test_urlfetch.py
+          python tests/test_forms_compare.py
+
+      - name: MCP tool registry invariant
+        run: |
+          python -c "from mcp.server import TOOLS; assert len(TOOLS) == 40, len(TOOLS); print('MCP tools:', len(TOOLS))"
 
       - name: macOS compatibility audit tests
         run: python tests/test_macos_compat.py
@@ -129,6 +139,42 @@ jobs:
           python -c "import fitz; d=fitz.open('ci_enc.pdf'); assert d.needs_pass, 'encrypted output is not locked'; d.close()"
           Invoke-Pdfe $exe @("decrypt", "-i", "ci_enc.pdf", "-o", "ci_dec.pdf", "--password", "ci-pass-201") "pdf decrypt"
           python -c "import fitz; d=fitz.open('ci_dec.pdf'); assert len(d)==1, len(d); d.close()"
+
+          # 4) v2.1.0 — 冻结包必须真的能跑新能力（hiddenimports 漏 pyhanko 时，
+          #    只有这里会暴露）。GUI 子系统的 exe 用重定向文件收 stdout，避免
+          #    Start-Process / 管道在无控制台时的编码与句柄差异。
+          function Invoke-PdfeCapture([string]$path, [string[]]$exeArgs, [string]$label,
+                                      [string]$outFile, [string]$errFile) {
+            Write-Host "--- $label ---"
+            $p = Start-Process -FilePath $path -ArgumentList $exeArgs -NoNewWindow -PassThru `
+                 -RedirectStandardOutput $outFile -RedirectStandardError $errFile
+            if (-not $p.WaitForExit(180000)) { $p.Kill(); throw "$label timed out" }
+            if ($p.ExitCode -ne 0) {
+              throw "$label exited $($p.ExitCode): $(Get-Content $errFile -Raw)"
+            }
+            Write-Host "$label ok"
+          }
+
+          # true redaction: the sensitive string must be gone from the output text layer
+          python -c "import fitz; d=fitz.open(); p=d.new_page(); p.insert_text((72,300),'SECRET-TOKEN-12345'); d.save('ci_secret.pdf')"
+          '{"1": [[0.0, 0.45, 1.0, 0.55]]}' | Out-File -FilePath regions.json -Encoding ascii
+          Invoke-Pdfe $exe @("redact", "-i", "ci_secret.pdf", "-o", "ci_redacted.pdf", "--regions", "regions.json") "pdf redact"
+          python -c "import fitz; d=fitz.open('ci_redacted.pdf'); t=''.join(p.get_text() for p in d); assert 'SECRET-TOKEN-12345' not in t, t; d.close(); print('redaction really removed the text')"
+
+          # PAdES: self-signed cert -> sign -> verify (parse redirected JSON)
+          Invoke-Pdfe $exe @("self-signed-cert", "-o", "ci_cert.pfx", "--password", "ci-pass-201", "--cn", "CI Test") "self-signed cert"
+          Invoke-Pdfe $exe @("sign-cert", "-i", "ci_fixture.pdf", "-o", "ci_signed.pdf", "--pfx", "ci_cert.pfx", "--password", "ci-pass-201") "pdf sign"
+          python -c "raw=open('ci_signed.pdf','rb').read(); assert b'/ETSI.CAdES.detached' in raw, 'not PAdES'; print('PAdES subfilter ok')"
+          Invoke-PdfeCapture $exe @("verify-signature", "-i", "ci_signed.pdf", "--ca", "ci_cert.pem", "--json") "pdf verify" "verify.json" "verify.err"
+          python -c "import json; j=json.load(open('verify.json',encoding='utf-8')); s=j['signatures'][0]; assert s['intact'] and s['valid'] and s['trusted'] and s['bottom_line'], j; print('PAdES verified:', s['coverage'], s['subfilter'])"
+
+          # compare / deep search / booklet / structured read / cache status
+          Invoke-Pdfe $exe @("compare", "-i", "ci_fixture.pdf", "ci_merged.pdf", "-o", "ci_diff.html", "--json") "pdf compare"
+          python -c "import os; h=open('ci_diff.html',encoding='utf-8').read(); assert len(h) > 200 and '<html' in h.lower(), len(h); print('compare report bytes:', len(h))"
+          Invoke-Pdfe $exe @("search", "-i", "ci_fixture.pdf", "-q", "Page", "--mode", "keyword") "deep search"
+          Invoke-Pdfe $exe @("nup", "-i", "ci_merged.pdf", "-o", "ci_booklet.pdf", "--layout", "booklet") "booklet nup"
+          Invoke-Pdfe $exe @("read-pages", "-i", "ci_fixture.pdf", "--pages", "1", "--json") "structured read"
+          Invoke-Pdfe $exe @("cache-status", "--json") "cache status"
 
       - name: Verify installer
         shell: pwsh

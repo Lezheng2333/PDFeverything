@@ -709,7 +709,7 @@ resp, proc = mcp_session([
 check(len(resp) == 2, "initialize + tools/list answered with exactly 2 frames",
       f"got {len(resp)}: {[list(r.keys()) for r in resp]}")
 tools = resp[1]["result"]["tools"]
-check(len(tools) == 29, "MCP exposes 29 tools", f"got {len(tools)}")
+check(len(tools) == 40, "MCP exposes 40 tools", f"got {len(tools)}")
 names = [t["name"] for t in tools]
 check(len(names) == len(set(names)), "tool names unique")
 check(all(t.get("inputSchema") for t in tools), "every tool declares an inputSchema")

@@ -13,8 +13,14 @@ The compiled .exe/.app supports the same CLI commands:
     PDFeverything.exe -h
 """
 
+import os
 import sys
 from pathlib import Path
+
+# PyMuPDF 1.28+ writes its fitz deprecation notice to stdout; --json / MCP stdout
+# must stay machine-readable. Redirect PyMuPDF messages to stderr (before any
+# ``import fitz`` happens in core modules).
+os.environ.setdefault("PYMUPDF_MESSAGE", "fd:2")
 
 sys.path.insert(0, str(Path(__file__).parent.resolve()))
 
@@ -28,6 +34,10 @@ CLI_COMMANDS = {
     "delete-pages", "rotate-pages", "move-pages",
     "extract-pages", "page-undo", "page-redo", "page-history",
     "page-list",
+    # v2.1.0 — deep read / secure edit / compose
+    "read-pages", "cache-status", "cache-clear", "from-url",
+    "redact", "sign-visual", "sign-cert", "verify-signature",
+    "self-signed-cert", "compare", "fill-form",
 }
 
 HELP_TEXT = """PDFeverything — One-stop PDF processing tool
@@ -51,14 +61,21 @@ Commands:
   Extract
     extract-text   -i <pdf>    -o <txt>      Extract text from PDF
     extract-images -i <pdf>    -o <dir>      Extract embedded images
-    to-images      -i <pdf>    -o <dir>      PDF pages to PNG (--dpi 36-1200)
+    to-images      -i <pdf>    -o <dir>      PDF pages to PNG (--dpi 36-1200) [--pages <spec>]
 
   Inspect
     search      -i <pdf> -q <text> [-o <file>] [--case] [--whole-word] [--pages <spec>]
-                                             Find text, print hits + context
-    outline     -i <pdf>       [--json]      Dump the bookmark tree
+                [--mode keyword|hybrid|semantic]  Find text; keyword (default) or
+                                             hybrid/semantic search with --json
+    outline     -i <pdf>       [--max-entries <n>] [--json]  Dump the bookmark tree
+    read-pages  -i <pdf>       [--pages <spec>] [--json]   Structured page read:
+                                             text + images + tables + TOC summary
+    from-url    -u <https-url> [-o <saved.pdf>] [--pages <spec>] [--max-mb <n>] [--json]
+                                             Fetch a remote PDF (SSRF-guarded, https only)
+    cache-status                [--limit <n>] [--json]   Show the deep-search index cache
+    cache-clear                 [--expired-only] [--json] Delete cached index data
 
-  Secure & optimise
+  Secure & optimize
     compress    -i <pdf>       -o <pdf>      Compress (--mode lossless|medium|max)
     watermark   -i <pdf> -w <wmark> -o <pdf> Add a PDF watermark
     encrypt     -i <pdf>       -o <pdf> --password <pw>   Set password (AES-256)
@@ -66,12 +83,31 @@ Commands:
     rotate      -i <pdf>       -o <pdf> --angle <90|180|270>  Rotate pages
     info        -i <pdf>                     Show PDF metadata
 
+  Secure & sign (v2.1.0)
+    redact      -i <pdf> -o <pdf> (--regions <file.json> | --regions-json '<json>')
+                [--no-blackout] [--verify-strings a,b] [--json]
+                                             Irreversibly remove text inside regions
+    sign-visual -i <pdf> -o <pdf> --image <png> --page <n> --rect x,y,w,h
+                [--keep-proportion] [--json]  Stamp a handwritten signature image
+    sign-cert   -i <pdf> -o <pdf> --pfx <cert.pfx> [--password <pw>]
+                [--reason R] [--location L] [--field-name N] [--json]
+                                             Add an invisible PAdES certificate signature
+    verify-signature -i <pdf> [--ca <root.pem>] [--trust-self-signed] [--json]
+                                             Verify embedded signatures
+    self-signed-cert -o <test.pfx> [--password <pw>] [--cn <name>] [--days <n>]
+                                             Generate a self-signed test certificate
+
   Compose & stamp
     add-page-numbers -i <pdf> -o <pdf> [--template "第 {n} / {total} 页"]
                                         [--position bottom-center|top-right|...]
     set-metadata -i <pdf> -o <pdf> [--title T] [--author A] [--subject S] [--keywords K]
     nup         -i <pdf>       -o <pdf>  [--per-sheet 2|4|6|8|9|16] [--paper a4|a3|letter]
+                [--layout 2x1|2x2|booklet] [--margin <pt>] [--gap <pt>]
     insert-pages -i <pdf> -s <other.pdf> -o <pdf> [--at <n>]   Insert/append pages
+    compare     -i <a.pdf> <b.pdf> [-o <diff.html|diff.json>] [--mode text|visual|both]
+                [--dpi 96] [--max-pages 300] [--json]  Compare two PDFs
+    fill-form   -i <pdf> -o <pdf> --values <values.json> [--flatten] [--json]
+                                             Fill an AcroForm PDF
 
   Page editing (persistent undo history per file)
     page-list     -i <pdf>     [--json]                    List pages + rotation
@@ -109,6 +145,14 @@ Examples:
     PDFeverything.exe compress -i big.pdf -o small.pdf --mode medium
     PDFeverything.exe rotate-pages -i doc.pdf -o out.pdf --pages 1-3 --degrees 90
     PDFeverything.exe page-undo -i out.pdf -o reverted.pdf
+    PDFeverything.exe read-pages -i report.pdf --pages 1-3 --json
+    PDFeverything.exe search -i report.pdf -q "增值税" --mode hybrid --json
+    PDFeverything.exe redact -i contract.pdf -o safe.pdf --regions regions.json
+    PDFeverything.exe self-signed-cert -o test.pfx --password secret --cn "Test Signer"
+    PDFeverything.exe sign-cert -i report.pdf -o signed.pdf --pfx test.pfx
+    PDFeverything.exe verify-signature -i signed.pdf --ca test.pem --json
+    PDFeverything.exe compare -i old.pdf new.pdf -o diff.html --mode both
+    PDFeverything.exe nup -i handout.pdf -o booklet.pdf --layout booklet
     PDFeverything.exe --mcp                  # start AI agent tool server
 
 Note: On first run the self-extracting executable takes a few seconds to unpack.
@@ -116,7 +160,7 @@ Subsequent runs in the same session are instant.
 """
 
 
-VERSION = "2.0.3"
+VERSION = "2.1.0"
 PROJECT_DIR = Path(__file__).parent.resolve()
 _DARK_MODE = False  # set by launch_gui before any GUI widgets are created
 

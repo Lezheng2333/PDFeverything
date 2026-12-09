@@ -34,6 +34,13 @@ hiddenimports = [
     "mcp", "mcp.server",
     "core", "core.page_editor", "core.pdf_ops", "core.utils",
     "core.converters", "core.merger", "core.search",
+    "core.deep_read", "core.search_cache", "core.tables", "core.urlfetch",
+    "core.security", "core.compare", "core.forms", "core.impose",
+    "core.paths", "core.coords",
+    "pyhanko", "pyhanko.sign", "pyhanko.sign.signers",
+    "pyhanko.sign.validation", "pyhanko.pdf_utils.reader",
+    "pyhanko.pdf_utils.incremental_writer", "pyhanko.sign.fields",
+    "pyhanko_certvalidator", "asn1crypto",
     "gui", "gui.i18n", "gui.pdf_reader_widget", "gui.main_window",
     "gui.file_list_widget", "gui.workers", "gui.dialogs",
     "gui.theme", "gui.workspace", "gui.printing", "cryptography",
@@ -44,6 +51,8 @@ excludes = [
     "tkinter", "matplotlib", "numpy", "scipy", "pandas",
     "jedi", "IPython", "notebook", "sphinx", "pytest",
     "setuptools", "pip", "lib2to3", "multiprocessing",
+    # See PDFeverything.spec: explicit trust roots only, no OS trust store.
+    "oscrypto",
 ]
 
 # ── onefile: 所有文件塞进单个 exe ──────────────────────

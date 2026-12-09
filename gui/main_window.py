@@ -56,7 +56,7 @@ from .workspace import (BrandMark, WorkspaceHero, ToolLibrary, CommandPalette,
                         HistoryDialog, clean_title, label)
 
 
-VERSION = "2.0.3"
+VERSION = "2.1.0"
 
 
 class MainWindow(QMainWindow):

@@ -4,12 +4,30 @@
 # supported system for the whole app bundle (every Mach-O file it ships must
 # load on the oldest system we claim to support).  See docs/MACOS_COMPAT.md.
 PyQt6>=6.11.0,<6.12.0      # Qt 6.11: macOS 13.0+; Qt 6.12 jumps to 14.4
-PyMuPDF>=1.27.0,<2.0.0     # MuPDF 2.x is a different API surface
-pypdf>=6.0.0
-cryptography>=41.0.0
+PyMuPDF>=1.27.0,<1.28.0    # 1.28's fitz shim prints a deprecation notice on stdout
+                           # (breaks --json / MCP stdio); 2.x is a different API surface
+pypdf>=6.0.0,<7.0.0        # 7.x untested; AcroForm API verified on 6.14.2
+cryptography>=48.0.0,<52.0 # pyHanko 0.38 requires >=48; 51.x macOS tag is 11.0
 pillow>=12.0.0
 python-docx>=1.2.0
 python-pptx>=1.0.0
 openpyxl>=3.1.0
 pywin32>=306; sys_platform == 'win32'
 pyinstaller>=6.0.0
+
+# v2.1.0 — deep read & secure edit.  This is the ONLY new runtime dependency.
+# pyHanko: PAdES signing / signature validation.  MIT, pure Python, no external
+# binary; every wheel's macOS tag is <= 13.0; frozen with PyInstaller (verified).
+# Pulls aiohttp / pyhanko-certvalidator / asn1crypto / tzlocal / uritools /
+# oscrypto (the latter is excluded from the bundle — we always pass explicit
+# trust roots, never the OS trust store).
+pyhanko>=0.38.2,<0.39
+
+# NOT dependencies, for the record:
+#   pdf-mcp      — 222 MB closure, onnxruntime requires macOS 14, import side
+#                  effects; replaced by a native PyMuPDF + SQLite FTS5 engine.
+#   pdf-compare  — does not exist on PyPI.
+#   py-pdf-compare — PyPI metadata says MIT but the wheel LICENSE is GPL-3.0;
+#                  it cannot ship in this MIT project.  `compare` is implemented
+#                  natively (PyMuPDF + difflib + Pillow pixel diff).
+#   pdfautonup   — AGPLv3 (+ GPLv3 papersize); booklet is implemented natively.

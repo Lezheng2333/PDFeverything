@@ -42,6 +42,7 @@ ISS_FILE = PROJECT_DIR / "installer_windows.iss"
 REQUIREMENTS = [
     "PyQt6", "PyMuPDF", "pypdf", "pillow",
     "python-docx", "python-pptx", "openpyxl", "pywin32", "pyinstaller",
+    "pyhanko",  # v2.1.0: PAdES signing / verification
 ]
 
 SKIP_DEPS = "--skip-deps" in sys.argv
@@ -149,8 +150,8 @@ def step1():
     step(f"Step 1/{TOTAL_STEPS} - Check Python")
     v = sys.version_info
     print(f"    Python {v.major}.{v.minor}.{v.micro}")
-    if v < (3, 10):
-        fail("Python 3.10+ required. Download from python.org")
+    if v < (3, 11):
+        fail("Python 3.11+ required (pyHanko 0.38 floor). Download from python.org")
     ok()
 
 

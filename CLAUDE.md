@@ -10,13 +10,13 @@
 | 2 | **简约** | Minimal | 一个按钮能完成的事不用两个。合并面板只有 `[Merge→]` 一个按钮。底栏只在需要时出现。 |
 | 3 | **全面** | Comprehensive | 30+ 项 PDF 操作、6 种格式互转、3 通道（GUI/CLI/MCP）、2 种阅读模式 + 侧栏（目录/搜索）、18 项 Studio 工具。不多不少，刚好够用。 |
 | 4 | **速度快** | Fast | 打开 <0.2s（窗口化渲染，与页数无关），模式切换瞬间（缓存命中小于 5ms），滚轮缩放 60fps，网格框选 0.01ms/事件。 |
-| 5 | **轻量化** | Lightweight | 发布包约 72–98MB（macOS zip / Windows 安装包），缓存按可见窗口增长（上限 128–400MB），不依赖外部运行时。PyMuPDF=C 内核，Qt=C++ 内核。 |
+| 5 | **轻量化** | Lightweight | 发布包约 73MB（macOS zip，v2.1.0 实测 72.7MB）/ Windows 安装包（v2.1.0 由 CI 实测，预算 ≤100MB），缓存按可见窗口增长（上限 128–400MB），不依赖外部运行时、不捆绑语义模型。PyMuPDF=C 内核，Qt=C++ 内核。 |
 
 > ⚡ 每次修改前自问：**我是在让软件更清爽、更简约、更全面、更快、更轻吗？** 如果答案是"不是"，换方案。
 
 ## 项目信息
 
-- **语言**：Python 3.10+
+- **语言**：Python 3.11+（v2.1.0 起因 pyHanko 0.38 下限；打包仍用 python.org 3.14）
 - **GUI 框架**：PyQt6
 - **主入口**：`main.py`（GUI/CLI/MCP 三模式自动切换）
 - **运行命令**：
@@ -46,7 +46,26 @@
 
 ## 当前开发状态
 
-### 最新版本：v2.0.3（Office 自动化 TCC 授权不再卡死）
+### 最新版本：v2.1.0（深度检索 + 安全编辑，CLI/MCP 交付 · M1）
+- M1 范围：新能力只走 CLI + MCP，**GUI 未接新入口**（gui/ 零改动，M2 再做）。
+- 新增 10 个 core 模块（+ 共享契约 `core/errors.py`）：`paths` / `coords` / `search_cache` /
+  `deep_read` / `tables` / `urlfetch` / `security` / `compare` / `forms` / `impose`。
+- 深度检索：SQLite FTS5 + 自建「单字 + 二元组」CJK tokenizer；`keyword` / `hybrid` / `semantic`
+  三模式，hybrid 用 RRF(k=60) 融合可选远程 embedding；未配置端点时 semantic 返回
+  `semantic_unavailable`、hybrid 降级并带 `degraded`。
+- 结构化读取：`read_pages_structured`（文本 / 真实 PNG 图片路径 / 表格 / 区域 / TOC 摘要）、
+  `render_pages`（150 DPI、路径或预算内 base64，给视觉模型）。
+- 安全编辑：真涂黑（`apply_redactions` + 重开验证）、pyHanko PAdES-B 签名/验证
+  （`intact`/`valid`/`trusted`/`bottom_line`/`coverage`/`modified_after_signing`）、自签名证书、
+  AcroForm 填写、原生 compare（文本 difflib + 像素 diff）、2x1/2x2/booklet 拼版。
+- URL 读取：仅 HTTPS:443、全 IP 校验 + 连接固定 IP、逐跳重定向重校验、默认不落盘。
+- 依赖只新增 **pyhanko**（MIT）；GPL 的 `py-pdf-compare` 已否决（PyPI 元数据写 MIT，
+  wheel 内 LICENSE 实为 GPL-3.0），compare 为原生实现。
+- MCP 工具 **29 → 40**；CLI 新增 11 命令；源码最低 Python 3.11；macOS 仍声明并审计 13.0。
+- 测试：**12 套 897 项**（基线 566 + 新增 331）；macOS zip 72.7MB、136 个 Mach-O 审计通过。
+- 发布：GitHub Release v2.1.0（macOS zip + Windows 安装包 + SHA256SUMS）。
+
+### v2.0.3（Office 自动化 TCC 授权不再卡死）
 - 根因：macOS 首次向 Word/PPT/Excel 发 Apple Event 会弹「自动化」授权框，`osascript`
   会阻塞到用户响应；无人点击时旧代码要等满 300 秒（PR #2 报告）。
 - 2.0.3：每次 AppleScript 转换前做 6 秒 TCC 探测，失败立即回退内置渲染；主转换上限
@@ -85,7 +104,7 @@
   - ⌨️ 快捷键：⌘F 查找 / ⌘B 侧栏 / ⌘+ ⌘− 缩放 / ⌘0 ⌘1 适应 / ⌘G 上下一个 / ←→ 翻页
   - 触控板捏合缩放、拖放打开、欢迎页、双击切换适应模式
 - GUI 中英文双语切换（Settings → Language）
-- 22 个 `PdfOperator` 核心操作 + 页面编辑 / 搜索 / 目录 / 打印，6 种格式转换，三通道（GUI / CLI / MCP）共享同一实现，MCP 暴露 29 个工具
+- 22 个 `PdfOperator` 核心操作 + 页面编辑 / 搜索 / 目录 / 打印，6 种格式转换，三通道（GUI / CLI / MCP）共享同一实现，MCP 暴露 40 个工具
 - macOS + Windows 双平台 onedir/onefile 发布
 - 液态玻璃艺术风格 1024px 应用图标
 
@@ -101,30 +120,33 @@
 ✅ v1.9.0 QA 加固(19 缺陷修复 + 缓存上限/布局/惰性渲染提速)
 ✅ v2.0.0 Studio工作台/主题/工具搜索/快捷命令/最近阅读/结果入口
 ✅ v2.0.1 三套配色/旧格式明确报错/压缩与 MCP 修复/文档元数据保留 => 双平台发布
+✅ v2.1.0 深度检索(FTS5+CJK)/结构化读取/URL 安全读取/真涂黑/PAdES 签名验证/原生对比/表单/拼版 => CLI+MCP 交付
 ```
 
 ### 测试
 ```bash
-.venv/bin/python tests/test_core.py    # 核心 / CLI / MCP / TCC  101 项
+# 既有 8 套
+.venv/bin/python tests/test_core.py    # 核心 / CLI / MCP / TCC / 40 工具  148 项
 QT_QPA_PLATFORM=offscreen .venv/bin/python tests/test_gui.py     # Worker / 批量 / 对话框  70 项
 QT_QPA_PLATFORM=offscreen .venv/bin/python tests/qa_reader.py    # 阅读器 QA  38 项
 QT_QPA_PLATFORM=offscreen .venv/bin/python tests/test_reader.py  # 阅读器综合  85 项
-
-# 对抗性套件（v1.9.0 新增）—— 主动攻击软件，而非复检既有行为
 .venv/bin/python tests/qa_adversarial.py                         # 鲁棒性/准确性 170 项
 QT_QPA_PLATFORM=offscreen .venv/bin/python tests/qa_reader_defects.py  # 阅读器缺陷 37 项
-
-# Studio 2.0 工作流 / 打印引擎回归
 QT_QPA_PLATFORM=offscreen .venv/bin/python tests/test_studio.py  # Studio 工作流 25 项
+.venv/bin/python tests/test_macos_compat.py                      # Mach-O 审计 / doctor 40 项
 
-# macOS 兼容性（Mach-O minos 审计 / doctor）—— 跨平台可跑
-.venv/bin/python tests/test_macos_compat.py                      # 40 项
+# v2.1.0 新增 4 套
+.venv/bin/python tests/test_deep_read.py       # 索引 / CJK / TOC / 语义桩 / 结构化读取  55 项
+.venv/bin/python tests/test_secure_edit.py     # 涂黑 0/90/180/270 / PAdES 签验篡改 / alpha  63 项
+.venv/bin/python tests/test_urlfetch.py        # SSRF / DNS rebinding / 重定向 / 大小上限  25 项
+.venv/bin/python tests/test_forms_compare.py   # 表单 / 对比 / 拼版  141 项
 ```
-发布前八套门禁必须全绿；改动阅读器或 core 后必须连同对抗性套件一起跑。
-当前全套 566 项（101 + 40 + 70 + 38 + 85 + 170 + 37 + 25）。
+发布前十二套门禁必须全绿；改动阅读器或 core 后必须连同对抗性套件一起跑。
+当前全套 **897 项**（148 + 70 + 38 + 85 + 170 + 37 + 25 + 40 + 55 + 63 + 25 + 141）。
 
 注：tests/qa_adversarial.py 里的每条探针失败时会打印具体证据，可直接据此定位；
-tests/qa_reader_defects.py 中每项都对应 v1.9.0 的一个已修缺陷，修复前必然失败。
+tests/qa_reader_defects.py 中每项都对应 v1.9.0 的一个已修缺陷，修复前必然失败；
+tests/test_urlfetch.py 的 25 项默认含 1 项公网冒烟（`PDFE_NET_TESTS=1` 才实跑，否则计 skip）。
 
 ### 已知脆弱点补充（v1.5.0+）
 - **reader 窗口化渲染**：只渲染可见页 ±3，新增页面渲染入口必须走 `_schedule_render_visible`，
@@ -164,13 +186,44 @@ tests/qa_reader_defects.py 中每项都对应 v1.9.0 的一个已修缺陷，修
 - **Windows 安装包路径**：`installer_windows.iss` 默认装到 `C:\Program Files\PDFeverything`，
   README.md（中英两处）+ mcp/README.md 的 MCP 配置写死了这个路径，改安装目录要同步改三处
 
+### 已知脆弱点补充（v2.1.0+）
+- **PyMuPDF 1.28 stdout 污染**：1.28 的 `fitz` shim 会把弃用提示打到 **stdout**
+  （v2.1.0 冻结包实测），直接破坏 CLI `--json` 与 MCP JSON-RPC。已双保险：
+  `requirements.txt` 钉 `PyMuPDF<1.28.0`，且 `main.py` / `pdf_tool.py` / `mcp/server.py` /
+  `core/__init__.py` 在**任何 import fitz 之前** `setdefault("PYMUPDF_MESSAGE", "fd:2")`
+  把 PyMuPDF 消息改道 stderr。新增入口必须先做这一步。
+- **CJK tokenizer**：索引与查询必须走同一个 `search_cache.tokenize()`（单字 + 二元组）；
+  FTS5 内置 `unicode61` 把整段中文当一个 token、`trigram` 不支持 2 字查询，都不能用。
+- **归一化坐标 / 旋转**：公开 API 用 0–1 显示页坐标（左上原点），PyMuPDF 编辑 API 用未旋转
+  坐标；必须经 `core.coords`（`derotation_matrix`），0/90/180/270 都有单测。MCP 返回的
+  `rects` 是**未旋转 PDF 点**（与 `search_for` 一致）。
+- **pyHanko（PAdES）**：`trust_roots` 必须是 `asn1crypto.x509.Certificate`（传
+  cryptography 证书或 DER bytes 会 AttributeError）；多证书 PEM 先按
+  `-----BEGIN CERTIFICATE-----` 拆块再转 DER；**禁用 `skip_diff=True`**（会让被篡改文档
+  `bottom_line=True`）；`sign_pdf` 内部 `asyncio.run`，不能在事件循环里调用；
+  `SimpleSigner.load_pkcs12` 密码错时返回 **None** 而不抛异常。
+- **涂黑验证**：`apply_redactions` 后必须**重新打开输出**并用同一归一化区域验证文本为空
+  （`redaction_incomplete` 分支）；输入输出同路径必须拒绝；写文件走同目录 mkstemp +
+  `os.replace`，失败清理临时文件。
+- **URL SSRF**：连接必须固定到已校验的 IP（防 DNS rebinding），每一跳重定向重新校验
+  scheme/host/全部 IP，禁止 https→http 降级；不读取代理环境变量（`http.client` 直连）。
+- **缓存隐私**：FTS 索引存 PDF 全文文本，目录 0700 / DB 0600；`cache-status` 的本地路径
+  不要转发给远端 agent；测试用 `PDFE_DATA_DIR` 指向临时目录隔离。
+- **GPL 审计**：PyPI 的 `License:` 字段不可信——`py-pdf-compare` 元数据写 MIT，wheel 内
+  LICENSE 实际是 GPL-3.0。不得重新引入该包，也不得复制/翻译其代码；其同类 AGPL/ GPL
+  项目只能「只读思路」。
+- **`pdf_outline` 页码**：v2.1.0 起统一 1-based（与既有 `OutlineEntry.as_dict()` 一致）。
+- **测试用缓存目录**：`test_core.py` 等测试会给 MCP 调用设置 `PDFE_DATA_DIR`；在受限沙箱里
+  直接跑 CLI 的 `search`/`cache-*` 若无法写 `~/Library/Application Support`，先设
+  `PDFE_DATA_DIR=/tmp/...`。
+
 ### 已知脆弱点（修改前必须理解上下文）
 - **Reader 缓存键**：`z:1.000` 是 100% base 键，`_cache_put` 的两级淘汰必须**最后**才丢它（v1.9.0 起不再是「永不淘汰」——那会导致缓存无上限增长）；修改 `_zoom_key` 格式会影响所有缓存命中
 - **Reader 缩放流水线**：Pass 1 必须从 100% base 出发（`base_key = (pi, "z:1.000")`），不能从 label.pixmap 出发；Pass 2 `_sharp_render` 依赖 `_pending_zoom_pct is not None` 守卫
 - **_layout_labels render_missing**：缩放路径必须传 `render_missing=False`，只有 `open_pdf` 传 True；传错会导致 Pass 1 缩放结果被 100% 覆盖
 - **_scroll_to_page_top()**：`_set_zoom_pct`、`_apply_fit_mode` 末尾必须调用，否则缩放后滚动位置丢失
 - **i18n 接线**：新增按钮/菜单项必须在 `_retranslate_ui()` 中同步添加翻译调用，漏了会导致切语言后按钮变空白
-- **MCP 工具计数**：新增/删除工具必须在 README EN+CN 的所有计数（概览、工具表、MCP 段）以及 `mcp/README.md` 同步更新
+- **MCP 工具计数（v2.1.0 起为 40）**：新增/删除工具必须在 README EN+CN 的所有计数（概览、工具表、MCP 段）、`mcp/README.md` 与 `tests/test_core.py` 的 `len(TOOLS)==40` 同步更新
 - **CLI_COMMANDS 集合**：`main.py` 中的 `CLI_COMMANDS` set 决定是否跳过 GUI 启动，新增命令漏加会导致双击 exe 出黑框
 - **_run_batch ext 参数**：非 PDF 输出（to-word→.docx / to-ppt→.pptx / to-excel→.xlsx / extract-text→.txt）必须传 ext 参数，否则生成错误后缀文件
 - **QSettings 持久化**：`main_window.py` 中的默认输出目录、dpi、语言、主题、配色（`studio_scheme`）、最近文档（`studio_recent`）与处理历史（`studio_history`）等设置通过 QSettings 持久化，修改设置键名会导致用户丢失偏好
@@ -215,7 +268,7 @@ PDFeverything/
 │   └── i18n.py              # tr() — 360+ 键位中英文翻译表（格式化异常安全）
 ├── mcp/
 │   ├── __init__.py
-│   ├── server.py            # MCP JSON-RPC stdio 服务器 — 29 tools
+│   ├── server.py            # MCP JSON-RPC stdio 服务器 — 40 tools
 │   └── README.md            # Claude Desktop / Code 配置指南
 ├── resources/
 │   ├── app_icon.icns        # macOS 图标
@@ -227,6 +280,8 @@ PDFeverything/
 │   └── LICENSE.txt          # MIT
 ├── docs/
 │   ├── MACOS_COMPAT.md      # macOS 兼容性诊断 / 构建 / 公证
+│   ├── DEEP_READ_AND_SECURE_EDIT.md # v2.1.0 深度检索 / 安全编辑用户指南
+│   ├── RELEASE_QA_2.1.0.md  # v2.1.0 验收记录
 │   ├── RELEASE_QA_2.0.2.md  # 2.0.2 验收记录
 │   ├── RELEASE_QA_2.0.1.md  # 2.0.1 验收记录
 │   ├── RELEASE_QA_2.0.0.md  # Studio 2.0 历史验收记录
@@ -240,6 +295,10 @@ PDFeverything/
 │   ├── qa_reader_defects.py # 阅读器缺陷回归
 │   ├── test_studio.py       # Studio 工作流 / 打印
 │   ├── test_macos_compat.py # Mach-O 审计 / doctor
+│   ├── test_deep_read.py    # v2.1.0 深度检索 / 结构化读取
+│   ├── test_secure_edit.py  # v2.1.0 涂黑 / 签名 / 验证
+│   ├── test_urlfetch.py     # v2.1.0 URL SSRF 防护
+│   ├── test_forms_compare.py # v2.1.0 表单 / 对比 / 拼版
 │   └── settings_isolation.py # 测试用 QSettings 隔离
 ├── PDFeverything.spec       # PyInstaller macOS 构建配置（PDFE_MIN_MACOS / PDFE_TARGET_ARCH）
 ├── build_macos.py           # macOS 唯一构建入口：预检 → 构建 → 签名 → 审计 → 打包
@@ -315,6 +374,13 @@ core/search.py
   ├── search_pdf() — 命中页/矩形/文字/上下文（大小写、整词、范围、上限）
   └── get_outline() — 书签树（嵌套层级 + 目标页）
 
+core/deep_read.py — search_hybrid / read_pages_structured / get_toc / cache_status / cache_clear / render_pages
+core/search_cache.py — tokenize / ensure_indexed / search_keyword / 向量存取 / cache_status / cache_clear / evict
+core/security.py — redact_pdf / sign_pdf_visual / sign_pdf_certificate / verify_pdf_signature / create_self_signed_pfx
+core/urlfetch.py — fetch_pdf（仅 HTTPS + SSRF 防护，默认不落盘）
+core/compare.py — compare_pdfs（text / visual / both → HTML/JSON）
+core/forms.py / core/impose.py — fill_pdf_form / impose_pdf
+
 BaseConverter (ABC) → ConverterRegistry
   ├── ImageConverter (.png/.jpg/.gif/...)
   ├── TextConverter (.txt/.md/.json/...)
@@ -353,7 +419,7 @@ MainWindow(QMainWindow)
 ### mcp
 
 ```
-TOOLS (29 entries) — JSON-RPC tools/list 响应
+TOOLS (40 entries) — JSON-RPC tools/list 响应
 _run_tool(name, args) → JSON result string
 serve() — stdin/stdout JSON-RPC 主循环（initialize / tools/list / tools/call / shutdown）
 ```
@@ -380,10 +446,10 @@ serve() — stdin/stdout JSON-RPC 主循环（initialize / tools/list / tools/ca
 2. **开发日志**：在 `DEVELOPMENT_LOG.md` 末尾写入新版本条目（遵循本文"开发日志格式规范"）
 3. **测试**：
    ```bash
-   # 八套门禁，共 566 项（见上文「测试」）
+   # 十二套门禁，共 897 项（见上文「测试」）
    python main.py -h                           # CLI 帮助
    python pdf_tool.py <new-command> -i test.pdf -o out   # 新命令
-   python -c "from mcp.server import TOOLS; print(len(TOOLS))"  # MCP 工具数 = 29
+   python -c "from mcp.server import TOOLS; print(len(TOOLS))"  # MCP 工具数 = 40
    ```
 4. **macOS 构建**：
    ```bash

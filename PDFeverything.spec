@@ -21,7 +21,7 @@ PROJECT_ROOT = Path(SPECPATH)
 # PDFE_TARGET_ARCH: "arm64"（Apple 芯片原生）或 "universal2"。
 # PDFE_CODESIGN_IDENTITY: 留空 = ad-hoc 签名；"Developer ID Application: ..."
 #                配合 build_macos.py --notarize 才能免 Gatekeeper 拦截。
-VERSION = "2.0.3"
+VERSION = "2.1.0"
 MIN_MACOS = os.environ.get("PDFE_MIN_MACOS", "13.0")
 TARGET_ARCH = os.environ.get("PDFE_TARGET_ARCH", "arm64")
 CODESIGN_IDENTITY = os.environ.get("PDFE_CODESIGN_IDENTITY") or None
@@ -76,6 +76,29 @@ hiddenimports = [
     "subprocess",
     "shutil",
     "uuid",
+    # v2.1.0 core modules (statically imported by mcp/server.py + pdf_tool.py;
+    # listed explicitly so a refactor cannot silently drop one).
+    "core.deep_read",
+    "core.search_cache",
+    "core.tables",
+    "core.urlfetch",
+    "core.security",
+    "core.compare",
+    "core.forms",
+    "core.impose",
+    "core.paths",
+    "core.coords",
+    # pyHanko has no official PyInstaller hook.  Signing/validation verified
+    # frozen with this list (see docs/RELEASE_QA_2.1.0.md).
+    "pyhanko",
+    "pyhanko.sign",
+    "pyhanko.sign.signers",
+    "pyhanko.sign.validation",
+    "pyhanko.pdf_utils.reader",
+    "pyhanko.pdf_utils.incremental_writer",
+    "pyhanko.sign.fields",
+    "pyhanko_certvalidator",
+    "asn1crypto",
 ]
 
 # ── 排除 ─────────────────────────────────────────────────
@@ -93,6 +116,10 @@ excludes = [
     "pytest",
     "setuptools",
     "pip",
+    # oscrypto is only used by pyhanko_certvalidator's OS trust-store helper;
+    # every ValidationContext passes explicit trust_roots, so dropping it saves
+    # native libcrypto copies and keeps the bundle on the macOS 13 baseline.
+    "oscrypto",
 ]
 
 # ── 构建 ─────────────────────────────────────────────────

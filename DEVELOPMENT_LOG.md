@@ -927,3 +927,28 @@ Ver 2.0.3 | 2026-11-09 — Office 自动化 TCC 授权不再卡死
   - 测试：新增 4 项 TCC 回归（探测超时、拒绝缓存、授权后正常转换、90s 上限），全套 566 项
   - BUGFIX: macOS 首次转换 Office 文件时，若「自动化」授权弹窗无人响应，osascript 会阻塞至
     300 秒超时，合并 Office 文件表现为卡死（PR #2）——改为短探测 + 90 秒上限，立即回退
+
+----------------------------------------------------------------
+Ver 2.1.0 | 2026-12-09 — 深度检索与签名/涂黑（M1：CLI + MCP）
+----------------------------------------------------------------
+
+  - 新增 core 深度检索引擎：SQLite FTS5 + 自建 CJK「单字 + 二元组」tokenizer，search_hybrid 支持 keyword / hybrid / semantic 三模式，RRF(k=60) 融合可选远程 embedding，索引跨进程持久化、512MB 上限按最久未用淘汰
+  - 新增结构化读取 read_pages_structured：按页返回文本、嵌入图片（真实 PNG 路径）、表格（表头 + 行）、图表/图片区域与 TOC 摘要，单次上限 20 页 / max_chars 截断
+  - 新增 render_pages：150 DPI 分页渲染给视觉模型，返回 PNG 路径或受预算限制的 base64，超出进 omitted
+  - 新增安全 URL 读取 fetch_pdf：仅 HTTPS:443、全 IP 校验 + 连接固定 IP（防 DNS rebinding）、逐跳重定向重校验、大小/超时上限、默认不落盘
+  - 新增真涂黑 redact_pdf：归一化 0–1 坐标 + /Rotate 经 derotation_matrix，apply_redactions 真删文本/图片像素/矢量，保存后重开验证并统计敏感串残留
+  - 新增 PAdES-B 签名与验证：sign_pdf_certificate（ETSI.CAdES.detached、SHA-256、不可见字段）、sign_pdf_visual（PNG alpha 手写签名）、verify_pdf_signature（intact/valid/trusted/bottom_line/coverage/docmdp_ok/modified_after_signing）、create_self_signed_pfx
+  - 新增原生 PDF 对比 compare_pdfs：PyMuPDF + difflib 文本 diff、Pixmap + Pillow 像素 diff，自包含 HTML / JSON 报告；不引入 GPL 的 py-pdf-compare（PyPI 元数据写 MIT，wheel 内 LICENSE 实为 GPL-3.0）
+  - 新增 AcroForm 填写 fill_pdf_form：XFA 明确拒绝、未知字段报错、只读字段跳过、写入后回读并检查可见性
+  - 新增 2x1 / 2x2 / booklet 拼版 impose_pdf：booklet 补到 4 的倍数、[n,1],[2,n-1]… 页序，供双面短边翻转
+  - 新增共享基础设施：core/errors.py（统一 ok/error/PdfeError/CONTENT_WARNING 契约）、core/paths.py（PDFE_DATA_DIR / PDFE_CACHE_MAX_MB）、core/coords.py（0/90/180/270 单测）
+  - MCP 工具 29 → 40：新增 11 个（pdf_search_hybrid / pdf_read_pages_structured / pdf_cache_status / pdf_from_url / pdf_redact / pdf_sign_visual / pdf_sign_certificate / pdf_verify_signature / pdf_compare / pdf_fill_form / pdf_render_pages），扩展 pdf_outline（max_entries/toc_truncated/flat）与 pdf_nup（layout/margin/gap/paper）
+  - CLI 新增 11 命令（read-pages / cache-status / cache-clear / from-url / redact / sign-visual / sign-cert / verify-signature / compare / fill-form / self-signed-cert），扩展 search --mode/--json、nup --layout/--margin/--gap、outline --max-entries、to-images --pages
+  - 依赖仅新增 pyhanko>=0.38.2,<0.39（MIT，PAdES）；源码最低 Python 3.11；requirements 钉 PyMuPDF<1.28
+  - 打包：两份 spec 增加 pyhanko hiddenimports 并排除 oscrypto（始终显式 trust_roots），build_windows.py 依赖表与 Python 下限、Windows CI Python 版本同步
+  - 测试：新增 tests/test_deep_read.py（55）、test_secure_edit.py（63）、test_urlfetch.py（25）、test_forms_compare.py（141），tests/test_core.py 101 → 148（MCP 40 工具与 11 个新分支 smoke），全套 897 项 / 12 套
+  - macOS 构建：136 个 Mach-O 审计通过，有效最低 macOS 13.0，zip 72.7MB；冻结包通过 81 项 v2.1.0 验收冒烟（涂黑旋转页 / PAdES 签验篡改 / 对比 / 表单 / 书册 / 深度检索 / MCP 40 工具 / stdout 洁净）
+  - 文档：新增 docs/DEEP_READ_AND_SECURE_EDIT.md 与 docs/RELEASE_QA_2.1.0.md，README 双语、mcp/README、CLAUDE 同步 2.1.0 / 40 tools / 897 项
+  - BUGFIX: PyMuPDF 1.28 的 fitz shim 把弃用提示写到 stdout，冻结包下 CLI --json 与 MCP JSON-RPC 被污染——requirements 钉 PyMuPDF<1.28，并在 main.py / pdf_tool.py / mcp/server.py / core/__init__.py 于 import fitz 之前设置 PYMUPDF_MESSAGE=fd:2 改道 stderr
+  - BUGFIX: CLI 错误输出不带机器可读 code，脚本与验收清单无法按 code 断言——stderr 现在输出「❌ 错误 [code]: message」
+  - BUGFIX: tests/qa_adversarial.py 的 MCP 工具数断言仍写 29，更新为 40

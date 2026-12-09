@@ -459,6 +459,242 @@ out = _run_tool("pdf_extract_text", {"input": str(SRC), "output": str(TMP / "mcp
 check("pdf_extract_text callable via MCP", (TMP / "mcp.txt").exists(), str(out)[:200])
 
 # ═══════════════════════════════════════════════════════════
+print("\n═══ 6. v2.1.0 MCP registry + new tool contracts ═══")
+import json as _json  # noqa: E402
+
+NEW_MCP_TOOLS = {
+    "pdf_search_hybrid", "pdf_read_pages_structured", "pdf_cache_status",
+    "pdf_from_url", "pdf_redact", "pdf_sign_visual", "pdf_sign_certificate",
+    "pdf_verify_signature", "pdf_compare", "pdf_fill_form", "pdf_render_pages",
+}
+schemas = {t["name"]: t["inputSchema"] for t in TOOLS}
+check("MCP registers exactly 40 tools", len(TOOLS) == 40, str(len(TOOLS)))
+check("all 11 new MCP tools registered", NEW_MCP_TOOLS <= set(schemas),
+      str(sorted(NEW_MCP_TOOLS - set(schemas))))
+check("every tool has a description and inputSchema",
+      all(t.get("description") and "inputSchema" in t for t in TOOLS))
+check("every schema is an object with 'required'",
+      all(s.get("type") == "object" and "required" in s for s in schemas.values()))
+check("existing 29 tools kept",
+      {"pdf_merge", "pdf_search", "pdf_outline", "pdf_nup", "pdf_history"} <= set(schemas))
+
+sh = schemas["pdf_search_hybrid"]
+check("search_hybrid mode enum", sh["properties"]["mode"]["enum"]
+      == ["keyword", "hybrid", "semantic"], str(sh["properties"]["mode"].get("enum")))
+check("search_hybrid defaults to hybrid",
+      sh["properties"]["mode"].get("default") == "hybrid")
+check("search_hybrid required input+query",
+      set(sh.get("required") or []) == {"input", "query"}, str(sh.get("required")))
+check("search_hybrid max_results/context_chars documented",
+      {"max_results", "context_chars", "pages"} <= set(sh["properties"]))
+
+cmp_schema = schemas["pdf_compare"]
+check("compare mode enum", cmp_schema["properties"]["mode"]["enum"]
+      == ["text", "visual", "both"], str(cmp_schema["properties"]["mode"].get("enum")))
+check("compare required original+modified",
+      set(cmp_schema.get("required") or []) == {"original", "modified"})
+
+nup_schema = schemas["pdf_nup"]
+check("nup layout enum", nup_schema["properties"]["layout"]["enum"]
+      == ["2x1", "2x2", "booklet"], str(nup_schema["properties"]["layout"].get("enum")))
+check("nup margin/gap/paper documented",
+      {"margin", "gap", "paper"} <= set(nup_schema["properties"]))
+
+red_schema = schemas["pdf_redact"]
+check("redact page_regions is an object",
+      red_schema["properties"]["page_regions"]["type"] == "object")
+check("redact verify_strings is a string array",
+      red_schema["properties"]["verify_strings"]["type"] == "array")
+check("redact required input+output+page_regions",
+      set(red_schema.get("required") or []) == {"input", "output", "page_regions"})
+
+url_schema = schemas["pdf_from_url"]
+check("from_url requires url only", url_schema.get("required") == ["url"],
+      str(url_schema.get("required")))
+check("from_url save_to optional + max_mb default 50",
+      "save_to" in url_schema["properties"]
+      and "save_to" not in (url_schema.get("required") or [])
+      and url_schema["properties"]["max_mb"].get("default") == 50)
+
+sv_schema = schemas["pdf_sign_visual"]
+check("sign_visual requires page/image/coords",
+      set(sv_schema.get("required") or []) == {"input", "output", "page", "image_path",
+                                               "x", "y", "width", "height"},
+      str(sv_schema.get("required")))
+check("sign_certificate requires pfx+password",
+      {"pfx_path", "password"} <= set(schemas["pdf_sign_certificate"].get("required") or []))
+
+check("fill_form requires field_values",
+      "field_values" in (schemas["pdf_fill_form"].get("required") or []))
+check("render_pages dpi default 150",
+      schemas["pdf_render_pages"]["properties"]["dpi"].get("default") == 150)
+check("outline max_entries default 500",
+      schemas["pdf_outline"]["properties"]["max_entries"].get("default") == 500)
+
+# Cache writes from the deep-read smokes must go to the temp dir, never the
+# user's real Application Support directory.
+os.environ["PDFE_DATA_DIR"] = str(TMP / "pdfe_data")
+
+
+def mcp_json(name, args):
+    """Call _run_tool and decode the JSON; malformed output is a hard failure."""
+    raw = _run_tool(name, args)
+    try:
+        return _json.loads(raw)
+    except (TypeError, ValueError):
+        return {"success": False, "code": "bad_json", "raw": raw}
+
+
+r = mcp_json("pdf_read_pages_structured", {"input": str(SRC), "pages": "1"})
+check("MCP read-pages structured", bool(r.get("success")) and r.get("pages")
+      and r["pages"][0]["page"] == 1, str(r)[:160])
+check("MCP read-pages returns page text",
+      "Hello PDFeverything" in (r["pages"][0].get("text") or "") if r.get("pages") else False)
+
+r = mcp_json("pdf_cache_status", {"limit": 10})
+check("MCP cache-status", bool(r.get("success")) and "cache_dir" in r and "fts5" in r,
+      str(r)[:160])
+
+r = mcp_json("pdf_render_pages", {"input": str(SRC), "pages": "1", "dpi": 72,
+                                  "as_base64": True,
+                                  "output_dir": str(TMP / "renders")})
+check("MCP render-pages produces a base64 PNG",
+      bool(r.get("success")) and len(r.get("images") or []) == 1
+      and bool(r["images"][0].get("base64")), str(r)[:160])
+
+r = mcp_json("pdf_search_hybrid", {"input": str(SRC), "query": "SEARCHABLE",
+                                   "mode": "keyword"})
+check("MCP search-hybrid keyword finds the hit",
+      bool(r.get("success")) and r.get("count", 0) >= 1
+      and r["results"][0].get("match_type") == "keyword", str(r)[:200])
+check("MCP search-hybrid carries content_warning",
+      "untrusted" in str(r.get("content_warning", "")))
+
+r = mcp_json("pdf_outline", {"input": str(search_src), "max_entries": 1})
+check("MCP outline max_entries truncates",
+      bool(r.get("success")) and r.get("entry_count") == 1
+      and r.get("toc_truncated") is True and r.get("count") == 1, str(r)[:160])
+check("MCP outline keeps count/outline + adds flat",
+      "outline" in r and "flat" in r and isinstance(r.get("flat"), list))
+
+nup_layout_out = TMP / "mcp_nup_layout.pdf"
+r = mcp_json("pdf_nup", {"input": str(SRC), "output": str(nup_layout_out),
+                         "layout": "2x2"})
+check("MCP nup layout=2x2 uses the impose engine",
+      bool(r.get("success")) and r.get("layout") == "2x2" and r.get("sheets") == 2
+      and nup_layout_out.exists(), str(r)[:160])
+
+r = mcp_json("pdf_compare", {"original": str(SRC), "modified": str(SRC)})
+check("MCP compare identical=true for the same file",
+      bool(r.get("success")) and r.get("identical") is True, str(r)[:200])
+
+r = mcp_json("pdf_verify_signature", {"input": str(SRC)})
+check("MCP verify-signature on an unsigned PDF",
+      bool(r.get("success")) and r.get("signed") is False, str(r)[:160])
+
+secret_pdf = TMP / "secret.pdf"
+_secret_doc = fitz.open()
+_secret_page = _secret_doc.new_page()
+_secret_page.insert_text((72, 100), "SECRET-TOKEN-12345 goes here", fontsize=14)
+_secret_doc.save(secret_pdf)
+_secret_doc.close()
+redacted = TMP / "mcp_redacted.pdf"
+r = mcp_json("pdf_redact", {"input": str(secret_pdf), "output": str(redacted),
+                            "page_regions": {"1": [[0.0, 0.0, 1.0, 1.0]]}})
+check("MCP redact succeeds and writes output",
+      bool(r.get("success")) and redacted.exists(), str(r)[:200])
+with fitz.open(redacted) as _redacted_doc:
+    _redacted_text = _redacted_doc[0].get_text()
+check("MCP redact really removes the text (not a black box)",
+      "SECRET-TOKEN-12345" not in _redacted_text and not _redacted_text.strip(),
+      repr(_redacted_text[:60]))
+
+r = mcp_json("pdf_fill_form", {"input": str(SRC),
+                               "output": str(TMP / "mcp_filled.pdf"),
+                               "field_values": {"name": "x"}})
+check("MCP fill-form on a non-AcroForm PDF returns no_acroform JSON",
+      r.get("success") is False and r.get("code") == "no_acroform", str(r)[:160])
+
+r = mcp_json("pdf_sign_certificate", {"input": str(SRC),
+                                      "output": str(TMP / "mcp_signed.pdf"),
+                                      "pfx_path": str(TMP / "missing.pfx"),
+                                      "password": "x"})
+check("MCP sign-cert without a PFX -> certificate_required",
+      r.get("success") is False and r.get("code") == "certificate_required",
+      str(r)[:160])
+
+r = mcp_json("pdf_from_url", {"url": "http://example.com/a.pdf"})
+check("MCP from-url rejects plain http without network I/O",
+      r.get("success") is False and r.get("code") == "url_scheme", str(r)[:160])
+
+signature_png = TMP / "signature.png"
+_sig = PILImage.new("RGBA", (120, 60), (0, 0, 0, 0))
+for _x in range(20, 100):
+    _sig.putpixel((_x, 30), (30, 60, 200, 255))
+_sig.save(signature_png)
+visual_signed = TMP / "mcp_visual_signed.pdf"
+r = mcp_json("pdf_sign_visual", {"input": str(SRC), "output": str(visual_signed),
+                                 "page": 1, "image_path": str(signature_png),
+                                 "x": 0.2, "y": 0.5, "width": 0.3, "height": 0.15})
+check("MCP sign-visual stamps the image",
+      bool(r.get("success")) and bool(r.get("placed_bbox_points"))
+      and visual_signed.exists(), str(r)[:200])
+
+r = mcp_json("pdf_compare", {"original": str(TMP / "nope.pdf"),
+                             "modified": str(SRC)})
+check("MCP core errors are forwarded as JSON (not tracebacks)",
+      r.get("success") is False and r.get("code") == "not_found", str(r)[:160])
+check("unknown MCP tool still returns Unknown tool",
+      "Unknown tool" in _run_tool("pdf_does_not_exist", {}))
+
+# ── CLI wiring for the 11 new commands ────────────────────
+NEW_CLI_COMMANDS = ["read-pages", "cache-status", "cache-clear", "from-url",
+                    "redact", "sign-visual", "sign-cert", "verify-signature",
+                    "self-signed-cert", "compare", "fill-form"]
+check("CLI_COMMANDS lists every new command",
+      set(NEW_CLI_COMMANDS) <= entry.CLI_COMMANDS,
+      str(sorted(set(NEW_CLI_COMMANDS) - entry.CLI_COMMANDS)))
+check("HELP_TEXT documents every new command",
+      all(f"    {c} " in entry.HELP_TEXT for c in NEW_CLI_COMMANDS),
+      str([c for c in NEW_CLI_COMMANDS if f"    {c} " not in entry.HELP_TEXT]))
+
+run = subprocess.run([sys.executable, str(ROOT / "main.py"), "read-pages",
+                      "-i", str(SRC), "--pages", "1", "--json"],
+                     capture_output=True, text=True, timeout=180)
+try:
+    payload = _json.loads(run.stdout)
+except (TypeError, ValueError):
+    payload = {}
+check("CLI read-pages --json end-to-end",
+      run.returncode == 0 and payload.get("success") is True
+      and payload["pages"][0]["page"] == 1,
+      run.stdout[:160] + run.stderr[:160])
+
+run = subprocess.run([sys.executable, str(ROOT / "main.py"), "search",
+                      "-i", str(SRC), "-q", "SEARCHABLE",
+                      "--mode", "keyword", "--json"],
+                     capture_output=True, text=True, timeout=180)
+try:
+    payload = _json.loads(run.stdout)
+except (TypeError, ValueError):
+    payload = {}
+check("CLI search --mode keyword --json uses the deep-read structure",
+      run.returncode == 0 and payload.get("success") is True
+      and bool(payload.get("results")), run.stdout[:160] + run.stderr[:160])
+
+run = subprocess.run([sys.executable, str(ROOT / "main.py"), "nup",
+                      "-i", str(SRC), "-o", str(TMP / "cli_nup_layout.pdf"),
+                      "--layout", "2x2", "--json"],
+                     capture_output=True, text=True, timeout=180)
+try:
+    payload = _json.loads(run.stdout)
+except (TypeError, ValueError):
+    payload = {}
+check("CLI nup --layout 2x2 end-to-end",
+      run.returncode == 0 and payload.get("layout") == "2x2",
+      run.stdout[:160] + run.stderr[:160])
+
+# ═══════════════════════════════════════════════════════════
 passed = sum(1 for _, ok, _ in RESULTS if ok)
 total = len(RESULTS)
 print("\n" + "=" * 56)

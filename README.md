@@ -10,7 +10,7 @@
 
 <p align="center">
   <a href="https://github.com/Lezheng2333/PDFeverything/releases"><img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows-blue?style=flat-square" /></a>
-  <a href="https://github.com/Lezheng2333/PDFeverything/releases/latest"><img src="https://img.shields.io/badge/version-v2.0.3-007aff?style=flat-square" /></a>
+  <a href="https://github.com/Lezheng2333/PDFeverything/releases/latest"><img src="https://img.shields.io/badge/version-v2.1.0-007aff?style=flat-square" /></a>
   <a href="resources/LICENSE.txt"><img src="https://img.shields.io/badge/license-MIT-green?style=flat-square" /></a>
 </p>
 
@@ -41,6 +41,23 @@ Drag everything in — any combination of PDFs, Word documents, PowerPoint decks
 > entry, optional desktop shortcut and a standard uninstaller. No Python required.
 >
 > 🔐 Checksums for both assets: [`SHA256SUMS.txt`](https://github.com/Lezheng2333/PDFeverything/releases/download/v2.0.3/SHA256SUMS.txt)
+
+## 🆕 v2.1.0 — deep search, true redaction and PAdES signing (CLI & MCP)
+
+Everything below ships in the **CLI and the MCP server** (MCP grows 29 → **40 tools**).
+The desktop GUI keeps its existing feature set; GUI entry points are planned for M2.
+
+- **Deep search over one PDF** — `keyword` (SQLite FTS5 / BM25), `hybrid` (keyword + optional remote embeddings fused with RRF) and `semantic` modes. Chinese works out of the box through a custom unigram + bigram tokenizer. Results carry 1-based pages, snippets, PDF-point rects and the containing TOC section; the index persists across processes.
+- **Semantic search is opt-in** — configure `PDFE_SEMANTIC_URL` / `PDFE_SEMANTIC_MODEL` (Ollama, LM Studio, any OpenAI-compatible `/v1/embeddings` endpoint). Without one the tool answers `semantic_unavailable` instead of pretending; `hybrid` degrades to keyword. No local model is bundled, so the app stays light.
+- **Structured page reading** — text, embedded images (real PNG paths), tables (header + rows), figure regions and a TOC summary; up to 20 pages per call.
+- **True redaction** — `apply_redactions` deletes the underlying text / image pixels / vector graphics (not a black box), then re-opens the output and verifies the regions are empty. Pages rotated 0/90/180/270° are handled through normalized display coordinates.
+- **PAdES-B signing & verification** — sign with a PKCS#12 certificate (`ETSI.CAdES.detached`, SHA-256, invisible field) and verify `intact` / `valid` / `trusted` / `bottom_line` plus `coverage` and `modified_after_signing`. Local self-signed test certificates supported; no network, no timestamp/LTV.
+- **Native PDF comparison** — text diff (PyMuPDF + difflib) and pixel-level visual diff (Pillow), reported as self-contained HTML or JSON. No GPL dependency: the `py-pdf-compare` wheel is actually GPL-3.0 despite its MIT metadata, so it is not shipped.
+- **AcroForm filling** — read-only fields skipped, unknown fields reported, XFA explicitly rejected; values are read back and checked for visibility.
+- **Booklet / 2-up / 4-up imposition** — `nup --layout 2x1|2x2|booklet`, padded to a multiple of four, `[n,1],[2,n-1]…` ordering for duplex short-edge printing.
+- **Page rendering for vision models** — `pdf_render_pages` returns PNG paths and/or budget-capped base64 at 150 DPI.
+- **SSRF-safe HTTPS fetching** — `from-url` accepts HTTPS on port 443 only, validates every resolved IP, pins the connection to it, re-validates each redirect hop, caps size/time and never writes to disk unless `save_to` is given.
+- **Tests** — 5 new suites bring the release gate to **12 suites / 897 checks** (was 566). The macOS build stayed on the **13.0 baseline** (audited, 136 Mach-O files) and the zip shrank into the **73 MB** class.
 
 ## 🆕 v2.0.3 — Office automation no longer hangs on the macOS consent dialog
 
@@ -272,6 +289,16 @@ A high-performance PDF reader with **vector-grade rendering** — rivaling Acrob
 | 🗂️ **Page Editing** | Delete, rotate, move or extract pages; undo / redo / history |
 | ↩️ **Undo / Redo** | Restore page edits; history persists per file |
 | ℹ️ **Info** | Inspect page count, metadata, encryption status |
+| 🔎 **Deep Search** | Keyword / hybrid / semantic search with TOC sections and persistent index (CLI/MCP) |
+| 🧾 **Structured Read** | Page text, embedded images, tables and figure regions as JSON (CLI/MCP) |
+| 🌐 **Read from URL** | HTTPS-only, SSRF-hardened PDF fetch (CLI/MCP) |
+| ⬛ **True Redaction** | Delete text/image pixels, verify the region is empty (CLI/MCP) |
+| ✍️ **Signatures** | Handwritten PNG signature + PAdES-B certificate signature (CLI/MCP) |
+| ✅ **Verify Signatures** | intact / valid / trusted / bottom_line + modified-after-signing (CLI/MCP) |
+| 🆚 **PDF Compare** | Text and pixel-level diff → HTML / JSON report (CLI/MCP) |
+| 📋 **Fill Forms** | AcroForm filling with read-only / unknown / XFA handling (CLI/MCP) |
+| 📖 **Booklet** | 2x1 / 2x2 / booklet imposition (CLI/MCP) |
+| 👁️ **Render Pages** | PNG for vision models (paths or budget-capped base64) (CLI/MCP) |
 
 ## 📥 Supported Inputs
 
@@ -300,7 +327,7 @@ Documents are processed locally, and the interface remains responsive while jobs
 
 ## 🤖 AI Agent Integration (MCP Server)
 
-PDFeverything comes with a built-in **Model Context Protocol (MCP)** server. Any AI agent (Claude Desktop, Claude Code, Cursor, etc.) can discover all 29 PDF tools and call them directly — **no Python runtime required, just the app file**.
+PDFeverything comes with a built-in **Model Context Protocol (MCP)** server. Any AI agent (Claude Desktop, Claude Code, Cursor, etc.) can discover all 40 PDF tools and call them directly — **no Python runtime required, just the app file**.
 
 ### How it works
 
@@ -366,7 +393,7 @@ claude mcp add --transport stdio pdfeverything -- \
   /Applications/PDFeverything.app/Contents/MacOS/PDFeverything --mcp
 ```
 
-### What the AI sees (29 tools)
+### What the AI sees (40 tools)
 
 Once connected, the agent automatically discovers these tools — no manual instruction needed:
 
@@ -402,6 +429,22 @@ Once connected, the agent automatically discovers these tools — no manual inst
 | `pdf_redo` | Redo the last undone page edit |
 | `pdf_history` | Show the recorded editing history for a file |
 
+v2.1.0 adds 11 tools (and extends `pdf_outline` with `max_entries` and `pdf_nup` with `layout` / `margin` / `gap` / `paper`):
+
+| Tool | Description |
+|---|---|
+| `pdf_search_hybrid` | Keyword / hybrid / semantic search with page, snippet, PDF-point rects and TOC section |
+| `pdf_read_pages_structured` | Structured read: text, embedded images (PNG paths), tables, figure regions, TOC summary |
+| `pdf_cache_status` | Inspect the local search cache (docs, pages, chars, hits, size, semantic config) |
+| `pdf_from_url` | HTTPS-only SSRF-hardened PDF fetch (pinned IP, per-hop redirect checks, no disk cache) |
+| `pdf_redact` | **True redaction** — deletes text / image pixels / graphics, then verifies |
+| `pdf_sign_visual` | Place a PNG/JPEG handwritten signature (alpha preserved) at a normalized rect |
+| `pdf_sign_certificate` | Invisible **PAdES-B** signature from a PKCS#12 file |
+| `pdf_verify_signature` | intact / valid / trusted / bottom_line + coverage / modified_after_signing |
+| `pdf_compare` | Native text + visual comparison → HTML / JSON report |
+| `pdf_fill_form` | AcroForm filling (XFA rejected, read-only skipped, unknown fields reported) |
+| `pdf_render_pages` | Render pages to PNG at 150 DPI for vision models (paths and/or base64) |
+
 ### Direct CLI mode (no MCP needed)
 
 AI agents can also call the binary directly:
@@ -416,6 +459,29 @@ AI agents can also call the binary directly:
 PDFeverything.exe merge -i a.pdf b.pdf -o out.pdf
 PDFeverything.exe info -i doc.pdf
 PDFeverything.exe -h
+```
+
+### v2.1.0 CLI examples
+
+```bash
+# deep search (Chinese works; --json for machine-readable results)
+PDFeverything search -i report.pdf -q 增值税 --mode keyword --json
+PDFeverything read-pages -i report.pdf --pages 1-3 --json
+PDFeverything outline -i report.pdf --max-entries 50 --json
+
+# true redaction (normalized 0–1 rects, 1-based pages; the original is untouched)
+PDFeverything redact -i in.pdf -o out.pdf --regions regions.json --verify-strings SECRET
+
+# signatures: self-signed test cert → certificate signature → verification
+PDFeverything self-signed-cert -o test.pfx --password *** --cn "Demo"
+PDFeverything sign-cert -i in.pdf -o signed.pdf --pfx test.pfx --reason "approval"
+PDFeverything verify-signature -i signed.pdf --ca test.pem --json
+
+# comparison, forms, booklet, rendering
+PDFeverything compare -i a.pdf b.pdf -o diff.html --mode both --json
+PDFeverything fill-form -i form.pdf -o filled.pdf --values values.json
+PDFeverything nup -i in.pdf -o booklet.pdf --layout booklet
+PDFeverything to-images -i in.pdf -o out/ --pages 1-5 --dpi 150
 ```
 
 > 💡 **GUI, CLI and MCP share one executable.** Give it CLI args → headless mode. Give it `--mcp` → MCP server. No args → GUI. One app, three personalities.
@@ -439,15 +505,15 @@ python pdf_tool.py info -i document.pdf
 python mcp/server.py
 ```
 
-`requirements.txt` includes the optional AES-256 dependency (`cryptography`) and
-Windows-only `pywin32` (installed automatically on Windows).
+`requirements.txt` includes the AES-256 dependency (`cryptography`), the PAdES signer
+(`pyhanko`) and Windows-only `pywin32`; Python **3.11+** is required in v2.1.0.
 
 ### Build from Source
 
 **Windows** (installer + portable exe, needs [Inno Setup 6](https://jrsoftware.org/isdl.php)):
 ```bash
 python build_windows.py
-# → PDFeverything_Setup_v2.0.3.exe   installer (copied to the project root)
+# → PDFeverything_Setup_v2.1.0.exe   installer (copied to the project root)
 # → dist/PDFeverything.exe           portable payload, no install
 ```
 
@@ -455,7 +521,7 @@ python build_windows.py
 ```bash
 python build_macos.py
 # → dist/PDFeverything.app  (arm64, macOS 13+, audited)
-# → /tmp/PDFeverything_macOS_v2.0.3.zip
+# → /tmp/PDFeverything_macOS_v2.1.0.zip
 ```
 Build with the **python.org** Python, not Homebrew/pyenv: a pyenv build inherits the
 build machine's macOS version and silently makes the app require it. See
@@ -463,24 +529,42 @@ build machine's macOS version and silently makes the app require it. See
 
 ## 🧪 Testing
 
-v2.0.2 adds **40 macOS compatibility checks** (`tests/test_macos_compat.py`) and keeps the Studio suite at **25 workflow regressions**. The release gate runs eight suites:
+The release gate runs **12 suites / 897 checks**. Five of them are new in v2.1.0
+(deep read, secure edit, URL fetching, forms/compare/impose, and the MCP/CLI wiring):
 
 ```bash
-.venv/bin/python tests/test_core.py                            # core / CLI / MCP / i18n   97
-.venv/bin/python tests/test_macos_compat.py                     # Mach-O audit / doctor      40
-QT_QPA_PLATFORM=offscreen .venv/bin/python tests/test_gui.py    # workers / batch / dialogs 70
-QT_QPA_PLATFORM=offscreen .venv/bin/python tests/qa_reader.py   # reader QA                 38
-QT_QPA_PLATFORM=offscreen .venv/bin/python tests/test_reader.py # reader comprehensive      85
+# existing suites
+.venv/bin/python tests/test_core.py                             # core / CLI / MCP / i18n      148
+.venv/bin/python tests/test_macos_compat.py                     # Mach-O audit / doctor         40
+QT_QPA_PLATFORM=offscreen .venv/bin/python tests/test_gui.py    # workers / batch / dialogs     70
+QT_QPA_PLATFORM=offscreen .venv/bin/python tests/qa_reader.py   # reader QA                     38
+QT_QPA_PLATFORM=offscreen .venv/bin/python tests/test_reader.py # reader comprehensive          85
+QT_QPA_PLATFORM=offscreen .venv/bin/python tests/test_studio.py # Studio workflows              25
 
 # adversarial suites — these attack the software, they do not just re-check it
-.venv/bin/python tests/qa_adversarial.py                        # robustness / accuracy   170
-QT_QPA_PLATFORM=offscreen .venv/bin/python tests/qa_reader_defects.py  # reader defects    37
+.venv/bin/python tests/qa_adversarial.py                        # robustness / accuracy        170
+QT_QPA_PLATFORM=offscreen .venv/bin/python tests/qa_reader_defects.py  # reader defects       37
 
-# Studio 2.0 workflow / print-engine regressions
-QT_QPA_PLATFORM=offscreen .venv/bin/python tests/test_studio.py # Studio workflows        25
+# v2.1.0 — deep read & secure edit
+.venv/bin/python tests/test_deep_read.py                        # index / CJK / TOC / semantic 55
+.venv/bin/python tests/test_secure_edit.py                      # redact / PAdES / alpha       63
+.venv/bin/python tests/test_urlfetch.py                         # SSRF / redirect / size       25
+.venv/bin/python tests/test_forms_compare.py                    # forms / compare / booklet   141
 ```
 
 > On Windows, use `.venv\Scripts\python` in place of `.venv/bin/python`.
+
+`tests/test_deep_read.py` covers index persistence and invalidation, the CJK tokenizer,
+BM25 ranking, TOC section attribution, structured reads, tables/images, a local embedding
+stub for RRF fusion and the `semantic_unavailable` degradation path.
+
+`tests/test_secure_edit.py` attacks redaction on 0/90/180/270° pages (asserts the sensitive
+string is really gone), transparent-signature blending, PAdES pristine/tampered states and
+the self-signed trust matrix.
+
+`tests/test_urlfetch.py` mocks DNS/TCP and proves that `http/file/ftp/data`, private ranges,
+IMDS, IPv6 loopback, DNS rebinding and redirects to private hosts are all rejected without
+opening a socket.
 
 `tests/qa_adversarial.py` covers malformed and hostile input (0-byte, truncated,
 fake-header, encrypted, 0-page PDFs), page-range boundary values, cross-channel
@@ -491,9 +575,7 @@ evidence when it fails.
 `tests/qa_reader_defects.py` holds one regression per reader defect fixed in v1.9.0;
 each of them failed before its fix.
 
-**Total: 522 checks** (97 + 70 + 38 + 85 + 170 + 37 + 25). The same core and Studio
-suites run on `windows-latest` before every installer build.
-
+### Documentation
 ### Documentation
 
 | Document | Purpose |
@@ -502,6 +584,8 @@ suites run on `windows-latest` before every installer build.
 | [README_WINDOWS.md](README_WINDOWS.md) | Windows build and installer guide |
 | [mcp/README.md](mcp/README.md) | MCP setup and tool reference |
 | [docs/MACOS_COMPAT.md](docs/MACOS_COMPAT.md) | macOS compatibility: diagnosis, build, notarization |
+| [docs/DEEP_READ_AND_SECURE_EDIT.md](docs/DEEP_READ_AND_SECURE_EDIT.md) | v2.1.0 deep search / redaction / signing / compare guide |
+| [docs/RELEASE_QA_2.1.0.md](docs/RELEASE_QA_2.1.0.md) | v2.1.0 validation record |
 | [docs/RELEASE_QA_2.0.3.md](docs/RELEASE_QA_2.0.3.md) | v2.0.3 validation record |
 | [docs/RELEASE_QA_2.0.1.md](docs/RELEASE_QA_2.0.1.md) | v2.0.1 validation record |
 | [docs/RELEASE_QA_2.0.0.md](docs/RELEASE_QA_2.0.0.md) | Studio 2.0 historical record |
@@ -512,10 +596,11 @@ suites run on `windows-latest` before every installer build.
 | Layer | Tech |
 |---|---|
 | 🖼️ GUI | **PyQt6** — native look on both macOS & Windows |
-| 🧠 PDF Engine | **PyMuPDF** + **pypdf** |
+| 🧠 PDF Engine | **PyMuPDF** + **pypdf** + SQLite FTS5 (deep search) |
 | 🔐 Encryption | **cryptography** — AES-256 |
+| ✍️ Signatures | **pyHanko** — PAdES-B signing and offline verification |
 | 📝 Office Converters | **AppleScript** (macOS) / **COM** (Windows) / **python-docx** + **python-pptx** + **openpyxl** (fallback) |
-| 🔌 AI Integration | **MCP (Model Context Protocol)** — 29 tools, auto-discovered |
+| 🔌 AI Integration | **MCP (Model Context Protocol)** — 40 tools, auto-discovered |
 | 📦 Packaging | **PyInstaller** (onefile on Windows, app bundle on macOS) |
 
 ## 📄 License
@@ -540,6 +625,23 @@ MIT — do whatever you want with it. [LICENSE](resources/LICENSE.txt)
 > 🔐 校验和：[`SHA256SUMS.txt`](https://github.com/Lezheng2333/PDFeverything/releases/download/v2.0.3/SHA256SUMS.txt) ·
 > 📝 [发布说明](https://github.com/Lezheng2333/PDFeverything/releases/tag/v2.0.3) ·
 > 🧪 [2.0.3 验收记录](docs/RELEASE_QA_2.0.3.md)
+
+### 🆕 v2.1.0 — 深度检索、真涂黑与 PAdES 签名（CLI / MCP）
+
+以下能力全部通过 **CLI 与 MCP** 提供（MCP 工具 29 → **40**）。桌面 GUI 保持既有功能，
+新能力的 GUI 入口安排在 M2。
+
+- **单 PDF 深度检索**：`keyword`（SQLite FTS5 / BM25）、`hybrid`（关键词 + 可选远程向量，RRF 融合）、`semantic` 三种模式；自建「单字 + 二元组」分词让中文开箱可搜。结果含 1-based 页码、摘录、PDF 点坐标与所在 TOC 章节；索引跨进程持久化。
+- **语义检索显式 opt-in**：配置 `PDFE_SEMANTIC_URL` / `PDFE_SEMANTIC_MODEL`（Ollama、LM Studio 或任意 OpenAI 兼容 `/v1/embeddings`）。未配置时返回 `semantic_unavailable` 而不是假装会检索；`hybrid` 自动降级为关键词。不捆绑任何本地模型，包体依旧轻量。
+- **结构化读取**：每页文本、嵌入图片（真实 PNG 路径）、表格（表头 + 行）、图表/图片区域与 TOC 摘要；单次最多 20 页。
+- **真涂黑**：`apply_redactions` 真删底层文本 / 图片像素 / 矢量图形（不是画黑框），保存后重新打开验证区域已为空；0/90/180/270° 旋转页经归一化坐标正确换算。
+- **PAdES-B 签名与验证**：PKCS#12 证书签名（`ETSI.CAdES.detached`、SHA-256、不可见字段），验证返回 `intact` / `valid` / `trusted` / `bottom_line` 及 `coverage`、`modified_after_signing`；支持本地生成自签名测试证书；全程离线，无时间戳 / LTV。
+- **原生 PDF 对比**：文本 diff（PyMuPDF + difflib）与像素级视觉 diff（Pillow），输出自包含 HTML 或 JSON。**不引入 GPL**：`py-pdf-compare` 的 wheel LICENSE 实为 GPL-3.0（PyPI 元数据误写 MIT），已否决。
+- **AcroForm 填写**：只读字段跳过、未知字段报错、XFA 明确拒绝；写入后回读并检查值可见。
+- **拼版**：`nup --layout 2x1|2x2|booklet`，booklet 自动补到 4 的倍数、`[n,1],[2,n-1]…` 顺序，适合双面短边翻转。
+- **分页渲染**：`pdf_render_pages` 以 150 DPI 输出 PNG 路径和/或受预算限制的 base64，供视觉模型使用。
+- **安全 URL 读取**：`from-url` 仅接受 HTTPS:443，校验全部解析 IP 并把连接固定到该 IP，逐跳重验重定向，限制大小/超时，默认不落盘（`save_to` 才写）。
+- **测试**：新增 5 套，门禁共 **12 套 / 897 项**（原 566 项）；macOS 构建维持 **13.0 基线**（136 个 Mach-O 审计通过），zip **72.7 MB**。
 
 ### 🆕 v2.0.3 — Office 自动化不再卡在 macOS 授权弹窗
 
@@ -742,6 +844,16 @@ Word / PowerPoint / Excel 发送 Apple Event 会弹出「自动化」授权框�
 | 🗂️ **页面编辑** | 删除、旋转、移动、提取页面；撤销 / 重做 / 历史 |
 | ↩️ **撤销 / 重做** | 恢复页面编辑；历史按文件持久化 |
 | ℹ️ **信息** | 查看页数、元数据、加密状态 |
+| 🔎 **深度搜索** | 关键词 / 混合 / 语义检索，含 TOC 章节与持久索引（CLI/MCP） |
+| 🧾 **结构化读取** | 按页返回文本、嵌入图片、表格与区域 JSON（CLI/MCP） |
+| 🌐 **从 URL 读取** | 仅 HTTPS、抗 SSRF 的 PDF 下载（CLI/MCP） |
+| ⬛ **真涂黑** | 删除文字/图片像素并重开验证（CLI/MCP） |
+| ✍️ **签名** | 手写 PNG 签名 + PAdES-B 证书签名（CLI/MCP） |
+| ✅ **签名验证** | intact / valid / trusted / bottom_line + 签署后修改（CLI/MCP） |
+| 🆚 **PDF 对比** | 文本 + 像素差异 → HTML / JSON 报告（CLI/MCP） |
+| 📋 **表单填写** | AcroForm 填写，处理只读/未知/XFA 字段（CLI/MCP） |
+| 📖 **书册拼版** | 2x1 / 2x2 / booklet（CLI/MCP） |
+| 👁️ **分页渲染** | 给视觉模型的 PNG（路径或预算内 base64）（CLI/MCP） |
 
 ### 📥 支持格式
 
@@ -760,7 +872,7 @@ Word / PowerPoint / Excel 发送 Apple Event 会弹出「自动化」授权框�
 
 ### 🤖 AI Agent 集成（MCP 服务器）
 
-PDFeverything 内置了 **Model Context Protocol (MCP)** 服务器。任何 AI Agent（Claude Desktop、Claude Code、Cursor 等）都能自动发现全部 29 个 PDF 工具并直接调用——**无需安装 Python、无需额外依赖，只要有这个 app 文件就行**。
+PDFeverything 内置了 **Model Context Protocol (MCP)** 服务器。任何 AI Agent（Claude Desktop、Claude Code、Cursor 等）都能自动发现全部 40 个 PDF 工具并直接调用——**无需安装 Python、无需额外依赖，只要有这个 app 文件就行**。
 
 #### 同一个可执行文件，三种模式
 
@@ -823,7 +935,7 @@ claude mcp add --transport stdio pdfeverything -- \
   /Applications/PDFeverything.app/Contents/MacOS/PDFeverything --mcp
 ```
 
-#### AI 能看到的 29 个工具
+#### AI 能看到的 40 个工具
 
 连接后 Agent 会自动发现这些工具——无需手动教它：
 
@@ -859,6 +971,22 @@ claude mcp add --transport stdio pdfeverything -- \
 | `pdf_redo` | 重做上一次撤销 |
 | `pdf_history` | 查看文件的编辑历史 |
 
+v2.1.0 新增 11 个工具（并扩展 `pdf_outline` 的 `max_entries`、`pdf_nup` 的 `layout` / `margin` / `gap` / `paper`）：
+
+| 工具 | 说明 |
+|---|---|
+| `pdf_search_hybrid` | 关键词 / 混合 / 语义检索，返回页码、摘录、PDF 点坐标与 TOC 章节 |
+| `pdf_read_pages_structured` | 结构化读取：文本、嵌入图片（PNG 路径）、表格、区域、TOC 摘要 |
+| `pdf_cache_status` | 查看本地检索缓存（文档数、页数、字符数、命中、大小、语义配置） |
+| `pdf_from_url` | 仅 HTTPS、抗 SSRF 的 PDF 读取（固定 IP、逐跳校验、默认不落盘） |
+| `pdf_redact` | **真涂黑** —— 删除文字 / 图片像素 / 矢量并复验 |
+| `pdf_sign_visual` | 在归一化区域插入 PNG/JPEG 手写签名（保留 alpha） |
+| `pdf_sign_certificate` | 用 PKCS#12 写入不可见 **PAdES-B** 签名 |
+| `pdf_verify_signature` | intact / valid / trusted / bottom_line + coverage / 签署后修改 |
+| `pdf_compare` | 原生文本 + 视觉对比 → HTML / JSON 报告 |
+| `pdf_fill_form` | AcroForm 填写（XFA 拒绝、只读跳过、未知字段报错） |
+| `pdf_render_pages` | 150 DPI 分页渲染 PNG 给视觉模型（路径和/或 base64） |
+
 #### 直接 CLI 调用（无需 MCP）
 
 AI Agent 也可以直接调用二进制：
@@ -873,6 +1001,29 @@ AI Agent 也可以直接调用二进制：
 PDFeverything.exe merge -i a.pdf b.pdf -o out.pdf
 PDFeverything.exe info -i doc.pdf
 PDFeverything.exe -h
+```
+
+#### v2.1.0 CLI 示例
+
+```bash
+# 深度检索（中文直接搜；--json 输出机器可读结果）
+PDFeverything search -i report.pdf -q 增值税 --mode keyword --json
+PDFeverything read-pages -i report.pdf --pages 1-3 --json
+PDFeverything outline -i report.pdf --max-entries 50 --json
+
+# 真涂黑（归一化 0–1 坐标、1-based 页码；原文件不被修改）
+PDFeverything redact -i in.pdf -o out.pdf --regions regions.json --verify-strings SECRET
+
+# 签名：自签名测试证书 → 证书签名 → 验证
+PDFeverything self-signed-cert -o test.pfx --password *** --cn "Demo"
+PDFeverything sign-cert -i in.pdf -o signed.pdf --pfx test.pfx --reason "审批"
+PDFeverything verify-signature -i signed.pdf --ca test.pem --json
+
+# 对比、表单、书册、渲染
+PDFeverything compare -i a.pdf b.pdf -o diff.html --mode both --json
+PDFeverything fill-form -i form.pdf -o filled.pdf --values values.json
+PDFeverything nup -i in.pdf -o booklet.pdf --layout booklet
+PDFeverything to-images -i in.pdf -o out/ --pages 1-5 --dpi 150
 ```
 
 > 💡 **GUI、CLI 与 MCP 共用同一个可执行文件。** 给参数 → 命令行模式。给 `--mcp` → MCP 服务器。不给参数 → GUI。一个应用，三种用法。
@@ -895,14 +1046,14 @@ python pdf_tool.py info -i document.pdf
 python mcp/server.py
 ```
 
-`requirements.txt` 包含 AES-256 依赖 `cryptography`，以及仅在 Windows 安装的 `pywin32`。
+`requirements.txt` 包含 AES-256 依赖 `cryptography`、PAdES 签名依赖 `pyhanko`，以及仅在 Windows 安装的 `pywin32`；v2.1.0 起源码最低 Python **3.11**。
 
 ### 📦 从源码构建
 
 **Windows**（安装包 + 便携版 exe，需要 [Inno Setup 6](https://jrsoftware.org/isdl.php)）:
 ```bash
 python build_windows.py
-# → PDFeverything_Setup_v2.0.3.exe   安装包（同时复制到项目根目录）
+# → PDFeverything_Setup_v2.1.0.exe   安装包（同时复制到项目根目录）
 # → dist/PDFeverything.exe           便携版载荷，免安装
 ```
 
@@ -910,7 +1061,7 @@ python build_windows.py
 ```bash
 python build_macos.py
 # → dist/PDFeverything.app  （arm64，macOS 13+，已审计）
-# → /tmp/PDFeverything_macOS_v2.0.3.zip
+# → /tmp/PDFeverything_macOS_v2.1.0.zip
 ```
 必须使用 **python.org** 的 Python，不要用 Homebrew / pyenv：pyenv 编译的解释器会继承
 构建机的 macOS 版本，悄悄把 App 的底线抬到新系统。详见
@@ -918,24 +1069,38 @@ python build_macos.py
 
 ### 🧪 测试
 
-v2.0.2 新增 **40 项** macOS 兼容性回归（`tests/test_macos_compat.py`），Studio 套件保持 **25 项**，全套共 **562 项**。
-发布前跑完整七套门禁：
+发布门禁共 **12 套 / 897 项**；v2.1.0 新增 5 套（深度读取、安全编辑、URL 读取、表单/对比/拼版、MCP/CLI 接线）：
 
 ```bash
-.venv/bin/python tests/test_core.py                            # 核心 / CLI / MCP / i18n   97
-QT_QPA_PLATFORM=offscreen .venv/bin/python tests/test_gui.py    # Worker / 批量 / 对话框   70
-QT_QPA_PLATFORM=offscreen .venv/bin/python tests/qa_reader.py   # 阅读器 QA                38
-QT_QPA_PLATFORM=offscreen .venv/bin/python tests/test_reader.py # 阅读器综合测试            85
+# 既有套件
+.venv/bin/python tests/test_core.py                             # 核心 / CLI / MCP / i18n      148
+.venv/bin/python tests/test_macos_compat.py                     # Mach-O 审计 / doctor          40
+QT_QPA_PLATFORM=offscreen .venv/bin/python tests/test_gui.py    # Worker / 批量 / 对话框        70
+QT_QPA_PLATFORM=offscreen .venv/bin/python tests/qa_reader.py   # 阅读器 QA                     38
+QT_QPA_PLATFORM=offscreen .venv/bin/python tests/test_reader.py # 阅读器综合测试                 85
+QT_QPA_PLATFORM=offscreen .venv/bin/python tests/test_studio.py # Studio 工作流                 25
 
-# 对抗性套件 —— 它们主动攻击软件，而不只是复检既有行为
-.venv/bin/python tests/qa_adversarial.py                        # 鲁棒性 / 准确性         170
-QT_QPA_PLATFORM=offscreen .venv/bin/python tests/qa_reader_defects.py  # 阅读器缺陷回归    37
+# 对抗性套件 —— 主动攻击软件，而不只是复检既有行为
+.venv/bin/python tests/qa_adversarial.py                        # 鲁棒性 / 准确性               170
+QT_QPA_PLATFORM=offscreen .venv/bin/python tests/qa_reader_defects.py  # 阅读器缺陷回归       37
 
-# Studio 2.0 工作流 / 打印引擎回归
-QT_QPA_PLATFORM=offscreen .venv/bin/python tests/test_studio.py # Studio 工作流           25
+# v2.1.0 —— 深度读取与安全编辑
+.venv/bin/python tests/test_deep_read.py                        # 索引 / CJK / TOC / 语义        55
+.venv/bin/python tests/test_secure_edit.py                      # 涂黑 / PAdES / alpha           63
+.venv/bin/python tests/test_urlfetch.py                         # SSRF / 重定向 / 大小上限       25
+.venv/bin/python tests/test_forms_compare.py                    # 表单 / 对比 / 拼版            141
 ```
 
 > Windows 下把 `.venv/bin/python` 换成 `.venv\Scripts\python`。
+
+`tests/test_deep_read.py` 覆盖索引持久化与失效、CJK 分词、BM25 排序、TOC 章节归属、
+结构化读取、表格/图片、本地 embedding 桩的 RRF 融合与 `semantic_unavailable` 降级。
+
+`tests/test_secure_edit.py` 在 0/90/180/270° 页上验证涂黑后敏感串确实消失、半透明签名
+的混色像素、PAdES 正常/篡改两种状态，以及自签名信任矩阵。
+
+`tests/test_urlfetch.py` mock 掉 DNS/TCP，证明 `http/file/ftp/data`、私网、IMDS、
+IPv6 loopback、DNS rebinding 与重定向到私网全部在**不建立连接**的情况下被拒绝。
 
 `tests/qa_adversarial.py` 覆盖畸形与恶意输入（0 字节、截断、伪造文件头、加密、0 页 PDF）、
 页码范围边界值、GUI/CLI/MCP 三通道一致性、像素级准确性判据、
@@ -944,9 +1109,7 @@ QT_QPA_PLATFORM=offscreen .venv/bin/python tests/test_studio.py # Studio 工作�
 `tests/qa_reader_defects.py` 中每个 v1.9.0 修复的阅读器缺陷都对应一项回归，
 它们在修复前必然失败。
 
-**合计 562 项**（97 + 40 + 70 + 38 + 85 + 170 + 37 + 25）。同样的核心与 Studio 套件会在
-Windows CI 构建安装包前运行。
-
+### 📚 文档
 ### 📚 文档
 
 | 文档 | 用途 |
@@ -955,6 +1118,8 @@ Windows CI 构建安装包前运行。
 | [README_WINDOWS.md](README_WINDOWS.md) | Windows 构建与安装包指南 |
 | [mcp/README.md](mcp/README.md) | MCP 配置与工具参考 |
 | [docs/MACOS_COMPAT.md](docs/MACOS_COMPAT.md) | macOS 兼容性：诊断、构建、公证 |
+| [docs/DEEP_READ_AND_SECURE_EDIT.md](docs/DEEP_READ_AND_SECURE_EDIT.md) | v2.1.0 深度检索 / 涂黑 / 签名 / 对比指南 |
+| [docs/RELEASE_QA_2.1.0.md](docs/RELEASE_QA_2.1.0.md) | v2.1.0 验收记录 |
 | [docs/RELEASE_QA_2.0.3.md](docs/RELEASE_QA_2.0.3.md) | v2.0.3 验收记录 |
 | [docs/RELEASE_QA_2.0.1.md](docs/RELEASE_QA_2.0.1.md) | v2.0.1 验收记录 |
 | [docs/RELEASE_QA_2.0.0.md](docs/RELEASE_QA_2.0.0.md) | Studio 2.0 历史验收记录 |
@@ -965,10 +1130,11 @@ Windows CI 构建安装包前运行。
 | 层 | 技术 |
 |---|---|
 | 🖼️ 界面 | **PyQt6** — macOS / Windows 原生体验 |
-| 🧠 PDF 引擎 | **PyMuPDF** + **pypdf** |
+| 🧠 PDF 引擎 | **PyMuPDF** + **pypdf** + SQLite FTS5（深度检索） |
 | 🔐 加密 | **cryptography** — AES-256 |
+| ✍️ 签名 | **pyHanko** — PAdES-B 签名与离线验证 |
 | 📝 Office 转换 | **AppleScript** (macOS) / **COM** (Windows) / **python-docx** + **python-pptx** + **openpyxl** (备选) |
-| 🔌 AI 集成 | **MCP (Model Context Protocol)** — 29 个工具自动发现 |
+| 🔌 AI 集成 | **MCP (Model Context Protocol)** — 40 个工具自动发现 |
 | 📦 打包 | **PyInstaller** (Windows onefile / macOS app bundle) |
 
 ### 📄 许可证
