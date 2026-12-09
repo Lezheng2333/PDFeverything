@@ -19,12 +19,16 @@ on:
         type: boolean
         required: false
         default: true
+      release_tag:
+        description: "（可选）构建成功后把安装包上传到这个已存在的 Release，例如 v2.1.0"
+        required: false
+        default: ""
   push:
     tags:
       - "v*"
 
 permissions:
-  contents: read
+  contents: write
 
 env:
   PYTHONUTF8: "1"
@@ -194,3 +198,20 @@ jobs:
           path: PDFeverything_Setup_v*.exe
           if-no-files-found: error
           retention-days: 30
+
+      # workflow_dispatch + release_tag：把安装包直接附加到已存在的 GitHub Release，
+      # 避免从 artifact 主机下载 80+ MB 到本地再上传（该主机可能被限速）。
+      - name: Attach installer to GitHub Release
+        if: ${{ inputs.release_tag != '' }}
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          $setup = Get-ChildItem -Path . -Filter "PDFeverything_Setup_v*.exe" | Select-Object -First 1
+          if (-not $setup) { throw "installer not found" }
+          Write-Host "uploading $($setup.FullName) to release $env:RELEASE_TAG"
+          gh release upload $env:RELEASE_TAG $setup.FullName --clobber
+          $hash = (Get-FileHash $setup.FullName -Algorithm SHA256).Hash.ToLower()
+          $size = $setup.Length
+          Write-Host "RELEASE-ASSET-SHA256: $hash  size=$size  name=$($setup.Name)"
